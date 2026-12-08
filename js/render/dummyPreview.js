@@ -1,0 +1,160 @@
+/**
+ * 캘리브레이션 연습용 더미 + 캐릭터 선택 카드 미니 프리뷰 렌더러
+ */
+
+import { getCharacterById } from "../config/characters.js";
+import { drawFighterCharacter, drawProjectile } from "./fighterRenderer.js";
+
+export class DummyPreview {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext("2d");
+    this.fighter = {
+      isLocalPlayer: true,
+      slotIndex: 0,
+      charId: "karate",
+      useAltPalette: false,
+      x: 150,
+      y: 185,
+      baseX: 150,
+      facing: 1,
+      state: "Idle",
+      moveType: null,
+      stateTimer: 0,
+      stateDuration: 0.5,
+      stateProgress: 0,
+      dodgeDir: 1,
+      telegraphTimer: 0
+    };
+    this.projectiles = [];
+    this.actionLabel = "모션을 취해보세요";
+  }
+
+  setCharacter(charId) {
+    this.fighter.charId = charId;
+    this.projectiles = [];
+  }
+
+  trigger(action) {
+    const f = this.fighter;
+    const charDef = getCharacterById(f.charId);
+    f.x = f.baseX;
+    if (action === "jab" || action === "kick" || action === "hadoken" || action === "super") {
+      const m = charDef.moves[action];
+      f.state = "Attack";
+      f.moveType = action;
+      f.stateDuration = Math.max(0.36, m.dur);
+      f.stateTimer = f.stateDuration;
+      this.actionLabel = `${m.name}!`;
+      if (m.projectile) {
+        this.projectiles.push({
+          x: f.baseX + 55,
+          y: f.y - 84,
+          vx: 310,
+          radius: m.projectile.radius * 0.75,
+          kind: m.projectile.kind,
+          color: m.projectile.color,
+          life: 0.75
+        });
+      }
+    } else if (action === "guard") {
+      f.state = "Guard";
+      f.moveType = null;
+      f.stateDuration = 0.6;
+      f.stateTimer = 0.6;
+      this.actionLabel = "가드 방어!";
+    } else if (action === "dodgeLeft" || action === "dodgeRight") {
+      f.state = "Dodge";
+      f.moveType = null;
+      f.dodgeDir = action === "dodgeLeft" ? -1 : 1;
+      f.stateDuration = 0.38;
+      f.stateTimer = 0.38;
+      this.actionLabel = action === "dodgeLeft" ? "⬅ 좌 회피!" : "우 회피 ➡!";
+    }
+  }
+
+  updateAndRender(dt, timeSec) {
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+    const w = 320, h = 225;
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+    }
+    const ctx = this.ctx;
+    const f = this.fighter;
+
+    if (f.stateTimer > 0) {
+      f.stateTimer -= dt;
+      f.stateProgress = Math.min(1, 1 - f.stateTimer / f.stateDuration);
+      if (f.state === "Dodge") {
+        const offset = Math.sin(f.stateProgress * Math.PI) * 58 * f.dodgeDir;
+        f.x = f.baseX + offset;
+      }
+      if (f.stateTimer <= 0) {
+        f.state = "Idle";
+        f.moveType = null;
+        f.x = f.baseX;
+      }
+    }
+
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, "#1c2541");
+    bg.addColorStop(0.8, "#2b2d42");
+    bg.addColorStop(0.8, "#4a3728");
+    bg.addColorStop(1, "#2c1e16");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.save();
+    ctx.translate(0, 12);
+    ctx.scale(0.92, 0.92);
+    drawFighterCharacter(ctx, f, timeSec);
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.x += p.vx * dt;
+      p.life -= dt;
+      drawProjectile(ctx, p, timeSec);
+      if (p.life <= 0 || p.x > w + 40) this.projectiles.splice(i, 1);
+    }
+    ctx.restore();
+
+    ctx.fillStyle = "rgba(0,0,0,0.6)";
+    ctx.fillRect(0, h - 24, w, 24);
+    ctx.fillStyle = "#fff";
+    ctx.font = "700 12px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(this.actionLabel, w / 2, h - 8);
+  }
+}
+
+export function renderCharacterPortrait(canvas, charId, timeSec = 0) {
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  const f = {
+    isLocalPlayer: true,
+    slotIndex: 0,
+    charId,
+    useAltPalette: false,
+    x: w * 0.5,
+    y: h * 0.9,
+    facing: 1,
+    state: "Idle",
+    moveType: null,
+    stateProgress: 0,
+    dodgeDir: 1,
+    telegraphTimer: 0
+  };
+  ctx.save();
+  const s = Math.min(w / 170, h / 195);
+  ctx.translate(w * 0.5, h * 0.88);
+  ctx.scale(s, s);
+  f.x = 0;
+  f.y = 0;
+  drawFighterCharacter(ctx, f, timeSec);
+  ctx.restore();
+}
