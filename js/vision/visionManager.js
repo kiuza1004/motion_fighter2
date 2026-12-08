@@ -222,17 +222,40 @@ export class VisionManager {
 
   _drawOverlay(proc) {
     const canvas = this.activeOverlay;
+    const video = this.activeVideo;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return;
-    const w = Math.round(rect.width);
-    const h = Math.round(rect.height);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.round(rect.width * dpr);
+    const h = Math.round(rect.height * dpr);
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
     }
     const ctx = canvas.getContext("2d");
     ctx.clearRect(0, 0, w, h);
-    proc.drawOverlay(ctx, w, h);
+
+    // Match CSS object-fit: cover transform so skeleton aligns 1:1 with video without distortion!
+    ctx.save();
+    if (video && video.videoWidth > 0 && video.videoHeight > 0) {
+      const videoAspect = video.videoWidth / video.videoHeight;
+      const boxAspect = w / h;
+      let drawW = w, drawH = h, ox = 0, oy = 0;
+      if (boxAspect > videoAspect) {
+        drawW = w;
+        drawH = w / videoAspect;
+        oy = (h - drawH) * 0.5;
+      } else {
+        drawH = h;
+        drawW = h * videoAspect;
+        ox = (w - drawW) * 0.5;
+      }
+      ctx.translate(ox, oy);
+      proc.drawOverlay(ctx, drawW, drawH);
+    } else {
+      proc.drawOverlay(ctx, w, h);
+    }
+    ctx.restore();
   }
 }

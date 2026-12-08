@@ -73,18 +73,22 @@ export class MotionDemoPlayer {
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return;
 
-    const w = 340, h = 190;
-    if (this.canvas.width !== w || this.canvas.height !== h) {
-      this.canvas.width = w;
-      this.canvas.height = h;
+    // Crisp HiDPI backing buffer matching exact CSS size -> ZERO stretching or squashing!
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const cw = Math.round(rect.width * dpr);
+    const ch = Math.round(rect.height * dpr);
+    if (this.canvas.width !== cw || this.canvas.height !== ch) {
+      this.canvas.width = cw;
+      this.canvas.height = ch;
     }
+
+    const w = 320, h = 240; // Logical 4:3 stage space
 
     if (this.playing) {
       this.elapsed = (this.elapsed + dt) % this.cycleSec;
     }
 
     const phase = this.elapsed / this.cycleSec; // 0..1
-    // Compute smooth action blend k (0 = neutral, 1 = peak pose)
     let k = 0;
     let stepLabel = "1. 중립 자세";
     if (phase < 0.18) {
@@ -106,13 +110,21 @@ export class MotionDemoPlayer {
 
     const meta = this.getMeta();
     const ctx = this.ctx;
+    ctx.save();
 
-    // Studio dark video backdrop
-    const bg = ctx.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, "#10172c");
-    bg.addColorStop(1, "#090d1b");
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, w, h);
+    // Fill full HiDPI canvas backdrop seamlessly
+    const fullBg = ctx.createLinearGradient(0, 0, 0, ch);
+    fullBg.addColorStop(0, "#10172c");
+    fullBg.addColorStop(1, "#090d1b");
+    ctx.fillStyle = fullBg;
+    ctx.fillRect(0, 0, cw, ch);
+
+    // Uniform aspect-preserving transform (never stretches!)
+    const scale = Math.min(cw / w, ch / h);
+    const ox = (cw - w * scale) * 0.5;
+    const oy = (ch - h * scale) * 0.5;
+    ctx.translate(ox, oy);
+    ctx.scale(scale, scale);
 
     // Subtle studio grid
     ctx.strokeStyle = "rgba(255,255,255,0.05)";
@@ -152,21 +164,23 @@ export class MotionDemoPlayer {
     ctx.fillText(stepLabel, w - 51, 23);
 
     // Bottom caption + video progress bar
-    ctx.fillStyle = "rgba(5, 8, 18, 0.82)";
-    ctx.fillRect(0, h - 34, w, 34);
+    ctx.fillStyle = "rgba(5, 8, 18, 0.84)";
+    ctx.fillRect(0, h - 36, w, 36);
     ctx.fillStyle = meta.color;
     ctx.font = "800 12px sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText(meta.title, 10, h - 19);
+    ctx.fillText(meta.title, 10, h - 20);
     ctx.fillStyle = "#c5cde8";
     ctx.font = "600 10.5px sans-serif";
-    ctx.fillText(meta.tip, 10, h - 5);
+    ctx.fillText(meta.tip, 10, h - 6);
 
     // Video timeline scrubber bar
     ctx.fillStyle = "rgba(255,255,255,0.16)";
-    ctx.fillRect(0, h - 36, w, 3);
+    ctx.fillRect(0, h - 38, w, 3);
     ctx.fillStyle = meta.color;
-    ctx.fillRect(0, h - 36, w * phase, 3);
+    ctx.fillRect(0, h - 38, w * phase, 3);
+
+    ctx.restore();
   }
 
   /* ==================== ANIMATED HAND & HEAD DEMO (0.5m) ==================== */

@@ -82,11 +82,17 @@ export class DummyPreview {
   updateAndRender(dt, timeSec) {
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return;
-    const w = 320, h = 225;
-    if (this.canvas.width !== w || this.canvas.height !== h) {
-      this.canvas.width = w;
-      this.canvas.height = h;
+
+    // Match exact CSS pixel dimensions * DPR so the fighter NEVER stretches or squashes!
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const cw = Math.round(rect.width * dpr);
+    const ch = Math.round(rect.height * dpr);
+    if (this.canvas.width !== cw || this.canvas.height !== ch) {
+      this.canvas.width = cw;
+      this.canvas.height = ch;
     }
+
+    const w = 320, h = 240; // Logical 4:3 scene coordinates
     const ctx = this.ctx;
     const f = this.fighter;
 
@@ -113,16 +119,25 @@ export class DummyPreview {
       }
     }
 
-    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    ctx.save();
+    // Seamless full-box background (no black bars!)
+    const bg = ctx.createLinearGradient(0, 0, 0, ch);
     bg.addColorStop(0, "#1c2541");
-    bg.addColorStop(0.8, "#2b2d42");
-    bg.addColorStop(0.8, "#4a3728");
+    bg.addColorStop(0.78, "#2b2d42");
+    bg.addColorStop(0.78, "#4a3728");
     bg.addColorStop(1, "#2c1e16");
     ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(0, 0, cw, ch);
+
+    // Uniform aspect-preserving scale centered inside box
+    const scale = Math.min(cw / w, ch / h);
+    const ox = (cw - w * scale) * 0.5;
+    const oy = (ch - h * scale) * 0.5;
+    ctx.translate(ox, oy);
+    ctx.scale(scale, scale);
 
     ctx.save();
-    ctx.translate(0, 12);
+    ctx.translate(10, 14);
     ctx.scale(0.92, 0.92);
     drawFighterCharacter(ctx, f, timeSec);
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
@@ -134,12 +149,16 @@ export class DummyPreview {
     }
     ctx.restore();
 
+    ctx.restore();
+
+    // Crisp bottom label bar across full width
+    const barH = Math.round(24 * dpr);
     ctx.fillStyle = "rgba(0,0,0,0.6)";
-    ctx.fillRect(0, h - 24, w, 24);
+    ctx.fillRect(0, ch - barH, cw, barH);
     ctx.fillStyle = "#fff";
-    ctx.font = "700 12px sans-serif";
+    ctx.font = `700 ${Math.round(12 * dpr)}px sans-serif`;
     ctx.textAlign = "center";
-    ctx.fillText(this.actionLabel, w / 2, h - 8);
+    ctx.fillText(this.actionLabel, cw / 2, ch - Math.round(8 * dpr));
   }
 }
 
