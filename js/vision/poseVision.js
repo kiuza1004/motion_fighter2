@@ -618,14 +618,17 @@ export class PoseVisionProcessor {
     }
     ctx.restore();
 
-    if (!this.landmarks) return;
-    const lm = this.landmarks;
+    const lm = this.landmarks || this.rawLandmarks;
+    if (!lm) return;
+    const isRejectedPreview = !this.landmarks;
 
-    ctx.strokeStyle = this.confirmedAction !== "None" ? "#2ed573" : "#00d2d3";
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = isRejectedPreview
+      ? "rgba(255, 165, 2, 0.55)"
+      : (this.confirmedAction !== "None" ? "#2ed573" : "#00d2d3");
+    ctx.lineWidth = isRejectedPreview ? 2 : 3;
     for (const [a, b] of POSE_CONNECTIONS_UPPER) {
       const pa = lm[a], pb = lm[b];
-      if (!isArmPointTracked(pa, 0.34) || !isArmPointTracked(pb, 0.34)) continue;
+      if (!isArmPointTracked(pa, 0.28) || !isArmPointTracked(pb, 0.28)) continue;
       ctx.beginPath();
       ctx.moveTo(mx(pa.x), my(pa.y));
       ctx.lineTo(mx(pb.x), my(pb.y));

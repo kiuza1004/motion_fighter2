@@ -6,7 +6,7 @@ import assert from "assert";
 import { CHARACTERS, getCharacterById } from "../js/config/characters.js";
 import { STAGES } from "../js/config/stages.js";
 import { BattleEngine, FLOOR_Y } from "../js/engine/battleEngine.js";
-import { CAPTURE_PRESETS } from "../js/vision/visionManager.js";
+import { CAPTURE_PRESETS, VisionManager } from "../js/vision/visionManager.js";
 import { PoseVisionProcessor } from "../js/vision/poseVision.js";
 import { MOTION_ICONS, getMotionIconSvg } from "../js/ui/motionIcons.js";
 import { MotionDemoPlayer, DEMO_ORDER } from "../js/ui/motionDemoPlayer.js";
@@ -368,6 +368,20 @@ function makePose(cx = 0.36, overrides = {}, jitter = 0) {
     if (r.calibrated) closeCalib = true;
   }
   assert.strictEqual(closeCalib, true, "Close portrait phone framing (shoulderW=0.78) must be accepted and calibrated!");
+
+  //   (4) Regression test for v4.1.3: switching hand -> upper WHILE hand model is loading MUST still init poseProcessor!
+  const vm = new VisionManager();
+  vm.workerFailed = true;
+  vm.running = true;
+  vm.tasksModule = { FilesetResolver: { forVisionTasks: async () => ({}) } };
+  vm.visionFileset = {};
+  vm.handProcessor.init = async () => { await new Promise(r => setTimeout(r, 120)); vm.handProcessor.initialized = true; return true; };
+  vm.poseProcessor.init = async () => { await new Promise(r => setTimeout(r, 40)); vm.poseProcessor.initialized = true; return true; };
+  const pHand = vm.ensureCurrentModels();
+  await new Promise(r => setTimeout(r, 20));
+  const pUpper = vm.setPreset("upper");
+  await Promise.all([pHand, pUpper]);
+  assert.strictEqual(vm.poseProcessor.initialized, true, "Switching hand -> upper mid-load MUST initialize poseProcessor!");
 }
 console.log("   OK (0 false positives during stillness/resting/background, all 7 effortless 1.2m poses verified!)");
 

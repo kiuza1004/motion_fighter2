@@ -6,16 +6,16 @@
  * - 2~4인 WebRTC P2P 멀티플레이 로비 및 30Hz 상태 동기화
  */
 
-import { CHARACTERS, getCharacterById } from "./config/characters.js?v=4.1.2";
-import { STAGES, getStageById } from "./config/stages.js?v=4.1.2";
-import { SoundEngine } from "./audio/soundEngine.js?v=4.1.2";
-import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=4.1.2";
-import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=4.1.2";
-import { BattleEngine } from "./engine/battleEngine.js?v=4.1.2";
-import { NetworkManager } from "./net/networkManager.js?v=4.1.2";
-import { getMotionIconSvg } from "./ui/motionIcons.js?v=4.1.2";
-import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=4.1.2";
-import { MatchRecorder } from "./media/matchRecorder.js?v=4.1.2";
+import { CHARACTERS, getCharacterById } from "./config/characters.js?v=4.1.3";
+import { STAGES, getStageById } from "./config/stages.js?v=4.1.3";
+import { SoundEngine } from "./audio/soundEngine.js?v=4.1.3";
+import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=4.1.3";
+import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=4.1.3";
+import { BattleEngine } from "./engine/battleEngine.js?v=4.1.3";
+import { NetworkManager } from "./net/networkManager.js?v=4.1.3";
+import { getMotionIconSvg } from "./ui/motionIcons.js?v=4.1.3";
+import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=4.1.3";
+import { MatchRecorder } from "./media/matchRecorder.js?v=4.1.3";
 
 const MODE_DESCRIPTIONS = {
   hybrid: "전면 카메라 모션 인식 + 하단 아케이드 버튼 동시 작동 (급박한 순간 비상 터치 지원)",

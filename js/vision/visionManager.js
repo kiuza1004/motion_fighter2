@@ -4,8 +4,8 @@
  * - 폴백: 모듈 워커 미지원 구형 브라우저에서는 메인 스레드 시분할 추론으로 자동 전환
  */
 
-import { HandVisionProcessor } from "./handVision.js?v=4.1.2";
-import { PoseVisionProcessor } from "./poseVision.js?v=4.1.2";
+import { HandVisionProcessor } from "./handVision.js?v=4.1.3";
+import { PoseVisionProcessor } from "./poseVision.js?v=4.1.3";
 
 const TASKS_VISION_CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const TASKS_VISION_WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
@@ -120,7 +120,7 @@ export class VisionManager {
     }
 
     try {
-      const w = new Worker(new URL("./vision.worker.js?v=4.1.2", import.meta.url), { type: "module" });
+      const w = new Worker(new URL("./vision.worker.js?v=4.1.3", import.meta.url), { type: "module" });
       w.onmessage = (e) => this._handleWorkerMessage(e.data);
       w.onerror = (err) => {
         console.warn("Vision Web Worker error, falling back to main thread:", err);
@@ -247,19 +247,26 @@ export class VisionManager {
     }
 
     // 2. Main-Thread Fallback (guaranteed compatibility on every browser)
-    const needPose = this.preset === "upper" || this.preset === "full";
-    if (!needPose && this.handProcessor.initialized) return true;
-    if (needPose && this.poseProcessor.initialized) return true;
+    // Wait for any in-flight model load, then ALWAYS re-check the LATEST this.preset!
+    // (Fixes critical bug where switching hand -> upper while hand was loading left PoseLandmarker uninitialized forever!)
+    while (this.loading) {
+      await new Promise(r => setTimeout(r, 80));
+    }
 
-    if (this.loading) {
-      while (this.loading) await new Promise(r => setTimeout(r, 80));
-      return needPose ? this.poseProcessor.initialized : this.handProcessor.initialized;
+    const needPose = this.preset === "upper" || this.preset === "full";
+    if (!needPose && this.handProcessor.initialized) {
+      this.setStatus("");
+      return true;
+    }
+    if (needPose && this.poseProcessor.initialized) {
+      this.setStatus("");
+      return true;
     }
 
     this.loading = true;
     this.setStatus(
       needPose
-        ? "PoseLandmarker AI 모델 로딩 중... (최초 1회 약 3~5초)"
+        ? "PoseLandmarker 상반신 AI 모델 로딩 중... (최초 1회 약 3~5초)"
         : "한 손 제스처·FaceDetector AI 모델 로딩 중... (최초 1회 약 3~5초)"
     );
 
@@ -284,6 +291,11 @@ export class VisionManager {
       return false;
     } finally {
       this.loading = false;
+      // If user switched presets AGAIN while this load was in progress, immediately chain-load the new preset!
+      const stillNeedsPose = this.preset !== "hand";
+      if ((stillNeedsPose && !this.poseProcessor.initialized) || (!stillNeedsPose && !this.handProcessor.initialized)) {
+        if (this.running) setTimeout(() => this.ensureCurrentModels(), 0);
+      }
     }
   }
 
@@ -303,8 +315,8 @@ export class VisionManager {
         this.stream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: "user",
-            width: { ideal: 320 },
-            height: { ideal: 240 },
+            width: { ideal: 480 },
+            height: { ideal: 360 },
             frameRate: { ideal: 24, max: 30 }
           },
           audio: false
@@ -396,7 +408,10 @@ export class VisionManager {
 
     // 2. Main-Thread Fallback Path
     const proc = (this.preset === "hand") ? this.handProcessor : this.poseProcessor;
-    if (!proc.initialized) return;
+    if (!proc.initialized) {
+      if (!this.loading) this.ensureCurrentModels();
+      return;
+    }
 
     this.lastInferMs = nowMs;
     this.lastVideoTime = video.currentTime;

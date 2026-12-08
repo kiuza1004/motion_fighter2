@@ -5,9 +5,9 @@
  * - 6종 캐릭터별 고유 프레임 데이터, 리치, 투사체(부메랑/파이어볼/포효파/선풍각), 낙뢰 오프셋 반영
  */
 
-import { getCharacterById } from "../config/characters.js?v=4.1.2";
-import { drawStage } from "../render/stageRenderer.js?v=4.1.2";
-import { drawFighterCharacter, drawProjectile } from "../render/fighterRenderer.js?v=4.1.2";
+import { getCharacterById } from "../config/characters.js?v=4.1.3";
+import { drawStage } from "../render/stageRenderer.js?v=4.1.3";
+import { drawFighterCharacter, drawProjectile } from "../render/fighterRenderer.js?v=4.1.3";
 
 export const FLOOR_Y = 468;
 export const ARENA_H = 540;
@@ -938,6 +938,7 @@ export class BattleEngine {
   _updateProjectiles(dt, timeSec) {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
+      if (!p) continue;
       p.x += p.vx * dt;
 
       // Boomerang return arc (Kangaroo!)
@@ -968,6 +969,7 @@ export class BattleEngine {
           this._emitSfx("guard");
           this.projectiles.splice(i, 1);
           this.projectiles.splice(j, 1);
+          i--;
           clashed = true;
           break;
         }
