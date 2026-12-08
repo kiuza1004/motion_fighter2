@@ -6,15 +6,15 @@
  * - 2~4인 WebRTC P2P 멀티플레이 로비 및 30Hz 상태 동기화
  */
 
-import { CHARACTERS, getCharacterById } from "./config/characters.js?v=2.4.0";
-import { STAGES, getStageById } from "./config/stages.js?v=2.4.0";
-import { SoundEngine } from "./audio/soundEngine.js?v=2.4.0";
-import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=2.4.0";
-import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=2.4.0";
-import { BattleEngine } from "./engine/battleEngine.js?v=2.4.0";
-import { NetworkManager } from "./net/networkManager.js?v=2.4.0";
-import { getMotionIconSvg } from "./ui/motionIcons.js?v=2.4.0";
-import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=2.4.0";
+import { CHARACTERS, getCharacterById } from "./config/characters.js?v=2.5.0";
+import { STAGES, getStageById } from "./config/stages.js?v=2.5.0";
+import { SoundEngine } from "./audio/soundEngine.js?v=2.5.0";
+import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=2.5.0";
+import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=2.5.0";
+import { BattleEngine } from "./engine/battleEngine.js?v=2.5.0";
+import { NetworkManager } from "./net/networkManager.js?v=2.5.0";
+import { getMotionIconSvg } from "./ui/motionIcons.js?v=2.5.0";
+import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=2.5.0";
 
 const MODE_DESCRIPTIONS = {
   hybrid: "전면 카메라 모션 인식 + 하단 아케이드 버튼 동시 작동 (급박한 순간 비상 터치 지원)",
@@ -33,18 +33,18 @@ const PRESET_CHECKLIST_GUIDES = {
     jump: "락 사인 🤟 펴기 (ILoveYou)"
   },
   upper: {
-    jab: "한 팔만 옆(사이드)으로 수평 쭉 뻗기!",
-    kick: "한 팔만 머리 위로 높이 치켜올리기!",
-    hadoken: "양팔 양옆으로 활짝 T자 펼치기!",
+    jab: "한 팔만 어깨~귀 옆으로 ㄱ자 훅 들기! (화면 안)",
+    kick: "한 팔만 머리 위로 높이 쭉 치켜올리기!",
+    hadoken: "양팔 귀 옆으로 W자('손들어!') 동시에 들기!",
     guard: "양팔 가슴 앞에서 X자로 교차하기!",
     super: "양팔 머리 위로 높게 만세 (Y자)!",
     dodge: () => "초록 기준선에서 상체 좌/우 크게 이동",
     jump: "어깨·머리가 위로 뜨게 제자리 점프!"
   },
   full: {
-    jab: "한 팔만 옆(사이드)으로 수평 쭉 뻗기!",
+    jab: "한 팔만 어깨~귀 옆으로 ㄱ자 훅(또는 옆 뻗기)!",
     kick: "한쪽 다리 옆/위로 높게 차올리기!",
-    hadoken: "양팔 양옆으로 활짝 T자 펼치기!",
+    hadoken: "양팔 귀 옆 W자('손들어!') 또는 양옆 T자!",
     guard: "양팔 가슴 앞에서 X자로 교차하기!",
     super: "양팔 머리 위로 높게 만세 (Y자)!",
     dodge: () => "초록 기준선에서 좌/우 사이드 스텝",
@@ -69,7 +69,12 @@ const app = {
   vision: new VisionManager(),
   net: new NetworkManager(),
   dummy: new DummyPreview(document.getElementById("dummy-canvas")),
-  demoPlayer: new MotionDemoPlayer(document.getElementById("demo-canvas")),
+  demoPlayer: new MotionDemoPlayer(document.getElementById("demo-canvas"), (nextAction) => {
+    app.watchingAction = nextAction;
+    document.querySelectorAll(".check-card").forEach(card => {
+      card.classList.toggle("watching", card.dataset.check === nextAction);
+    });
+  }),
   watchingAction: "jab",
   battle: null,
   checklist: { jab: false, kick: false, hadoken: false, guard: false, super: false, dodge: false, jump: false },
@@ -216,9 +221,9 @@ async function setCapturePreset(preset) {
   await app.vision.setPreset(preset);
 }
 
-function selectDemoAction(actionKey) {
+function selectDemoAction(actionKey, keepAuto = app.demoPlayer.autoCycle) {
   app.watchingAction = actionKey || "jab";
-  app.demoPlayer.setTarget(app.capturePreset, app.watchingAction);
+  app.demoPlayer.setTarget(app.capturePreset, app.watchingAction, keepAuto);
   document.querySelectorAll(".check-card").forEach(card => {
     card.classList.toggle("watching", card.dataset.check === app.watchingAction);
   });
@@ -711,15 +716,26 @@ document.getElementById("btn-select-start").addEventListener("click", () => {
 // Test Screen Bindings
 document.getElementById("btn-test-back").addEventListener("click", () => switchScreen("title"));
 document.getElementById("btn-test-reset").addEventListener("click", resetChecklist);
+document.getElementById("btn-demo-prev").addEventListener("click", () => {
+  app.demoPlayer.step(-1);
+});
+document.getElementById("btn-demo-next").addEventListener("click", () => {
+  app.demoPlayer.step(1);
+});
 document.getElementById("btn-demo-toggle").addEventListener("click", (e) => {
   const playing = app.demoPlayer.togglePlay();
   e.currentTarget.textContent = playing ? "⏸" : "▶";
+});
+document.getElementById("btn-demo-auto").addEventListener("click", (e) => {
+  const auto = app.demoPlayer.toggleAutoCycle();
+  e.currentTarget.classList.toggle("active", auto);
+  e.currentTarget.title = auto ? "전체 7종 순차 재생 중" : "현재 1개 동작만 반복 중";
 });
 document.querySelectorAll(".check-card").forEach(card => {
   card.addEventListener("click", () => {
     app.sound.unlock();
     const key = card.dataset.check;
-    selectDemoAction(key);
+    selectDemoAction(key, app.demoPlayer.autoCycle);
     app.dummy.trigger(key === "dodge" ? "dodgeRight" : key);
   });
 });

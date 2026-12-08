@@ -478,21 +478,30 @@ button {
   height: 100%;
   display: block;
 }
-.demo-play-btn {
+.demo-controls {
   position: absolute;
-  bottom: 42px;
+  bottom: 44px;
   right: 8px;
-  background: rgba(15, 22, 42, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  display: flex;
+  gap: 4px;
+  z-index: 3;
+}
+.demo-ctrl-btn {
+  background: rgba(15, 22, 42, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.24);
   color: #fff;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  font-size: 0.78rem;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  font-size: 0.72rem;
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 3;
+}
+.demo-ctrl-btn.active {
+  background: rgba(46, 213, 115, 0.28);
+  border-color: #2ed573;
+  color: #7bed9f;
 }
 
 #test-video {

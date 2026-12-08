@@ -6,8 +6,8 @@
  * 지연 로딩(Lazy load)으로 선택한 모델만 초기화해 모바일 발열·로딩 시간 최소화
  */
 
-import { HandVisionProcessor } from "./handVision.js?v=2.4.0";
-import { PoseVisionProcessor } from "./poseVision.js?v=2.4.0";
+import { HandVisionProcessor } from "./handVision.js?v=2.5.0";
+import { PoseVisionProcessor } from "./poseVision.js?v=2.5.0";
 
 const TASKS_VISION_CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const TASKS_VISION_WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
@@ -26,7 +26,7 @@ export const CAPTURE_PRESETS = {
     name: "스탠드 상반신 (1.2m)",
     shortName: "상반신 1.2m",
     distance: "거치대 1.2m",
-    desc: "2D 측면·수직 최적화(오감지 차단): 한 팔 옆 펀치(약), 한 팔 위 들기(강), 양팔 T자(특수), X자 교차가드, 양팔 만세(필살), 좌우 스웨이(회피), 제자리 점프",
+    desc: "1.2m 화면 내부 최적화: 한 팔 ㄱ자 훅(약), 한 팔 위 들기(강), 양팔 W자 '손들어!'(특수), X자 가드, 만세(필살), 좌우 스웨이(회피), 제자리 점프",
     standHud: true
   },
   full: {
@@ -34,7 +34,7 @@ export const CAPTURE_PRESETS = {
     name: "스탠드 전신 (2.0m)",
     shortName: "전신 2.0m",
     distance: "거치대 2.0m",
-    desc: "2D 측면·수직 최적화(오감지 차단): 한 팔 옆 펀치(약), 다리 옆·위 킥(강), 양팔 T자(특수), X자 교차가드, 양팔 만세(필살), 사이드스텝(회피), 제자리 점프",
+    desc: "2.0m 전신 최적화: 한 팔 ㄱ자/옆 훅(약), 다리 옆·위 킥(강), 양팔 W자/T자(특수), X자 가드, 만세(필살), 사이드스텝(회피), 제자리 점프",
     standHud: true
   }
 };

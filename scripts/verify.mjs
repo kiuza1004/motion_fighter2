@@ -9,7 +9,7 @@ import { BattleEngine, FLOOR_Y } from "../js/engine/battleEngine.js";
 import { CAPTURE_PRESETS } from "../js/vision/visionManager.js";
 import { PoseVisionProcessor } from "../js/vision/poseVision.js";
 import { MOTION_ICONS, getMotionIconSvg } from "../js/ui/motionIcons.js";
-import { MotionDemoPlayer } from "../js/ui/motionDemoPlayer.js";
+import { MotionDemoPlayer, DEMO_ORDER } from "../js/ui/motionDemoPlayer.js";
 
 const root = process.cwd();
 
@@ -201,31 +201,31 @@ for (const preset of ["upper", "full"]) {
     pose.evaluateLandmarks(makePose(0.36), t, (a) => fired.push(a));
   }
 
-  // 5d. Intentional One-Arm Side Punch -> MUST trigger jab ONCE (not spam while held!)
-  for (let i = 0; i < 10; i++) {
+  // 5d. Intentional In-Frame One-Arm L-Hook (1.2m safe!) -> MUST trigger jab ONCE!
+  for (let i = 0; i < 8; i++) {
     t += 55;
     pose.evaluateLandmarks(makePose(0.36, {
-      13: { x: 0.56, y: 0.34 },
-      15: { x: 0.72, y: 0.34 }
+      13: { x: 0.54, y: 0.35 },
+      15: { x: 0.56, y: 0.23 }
     }), t, (a) => fired.push(a));
   }
-  assert.deepStrictEqual(fired, ["jab"], `[${preset}] Expected single side-punch jab, got: ${fired.join(",")}`);
+  assert.deepStrictEqual(fired, ["jab"], `[${preset}] Expected single L-hook jab, got: ${fired.join(",")}`);
 
   // Return to neutral
   for (let i = 0; i < 6; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
 
-  // 5d-2. Intentional Two-Arm T-Pose -> MUST trigger hadoken ONCE (not jab!)
+  // 5d-2. Intentional In-Frame Both-Arms W-Pose ('손들어!') -> MUST trigger hadoken ONCE!
   const hadoFired = [];
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 8; i++) {
     t += 55;
     pose.evaluateLandmarks(makePose(0.36, {
-      13: { x: 0.56, y: 0.34 },
-      15: { x: 0.72, y: 0.34 },
-      14: { x: 0.16, y: 0.34 },
-      16: { x: 0.04, y: 0.34 }
+      13: { x: 0.54, y: 0.35 },
+      15: { x: 0.56, y: 0.23 },
+      14: { x: 0.18, y: 0.35 },
+      16: { x: 0.16, y: 0.23 }
     }), t, (a) => hadoFired.push(a));
   }
-  assert.deepStrictEqual(hadoFired, ["hadoken"], `[${preset}] Expected single T-pose hadoken, got: ${hadoFired.join(",")}`);
+  assert.deepStrictEqual(hadoFired, ["hadoken"], `[${preset}] Expected single W-pose hadoken, got: ${hadoFired.join(",")}`);
 
   // Return to neutral
   for (let i = 0; i < 6; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
@@ -307,14 +307,20 @@ for (const act of ["jab", "kick", "hadoken", "guard", "super", "dodge", "jump"])
   assert(sHand.includes("<svg") && sUpper.includes("<svg") && sFull.includes("<svg"), `Missing SVG for ${act}`);
   assert(sHand !== sUpper && sUpper !== sFull && sHand !== sFull, `Motion icons must differ per preset for ${act}`);
 }
-const demo = new MotionDemoPlayer(null);
+const visited = [];
+const demo = new MotionDemoPlayer(null, (act) => visited.push(act));
 for (const p of ["hand", "upper", "full"]) {
-  for (const a of ["jab", "kick", "hadoken", "guard", "super", "dodge", "jump"]) {
-    demo.setTarget(p, a);
+  for (const a of DEMO_ORDER) {
+    demo.setTarget(p, a, true);
     const m = demo.getMeta();
     assert(m.title && m.tip, `Missing demo meta for ${p}/${a}`);
   }
 }
-console.log("   OK (21 distinct SVG illustrations & 21 MotionDemoPlayer videos verified!)");
+demo.setTarget("upper", "jab", true);
+visited.length = 0;
+for (let i = 0; i < 7; i++) demo.step(1);
+assert.strictEqual(visited.length, 7, "Demo must cycle cleanly across all 7 actions");
+assert.deepStrictEqual(visited, ["kick", "hadoken", "guard", "super", "dodge", "jump", "jab"]);
+console.log("   OK (21 distinct SVG illustrations & 7-action sequential MotionDemoPlayer verified!)");
 
 console.log("ALL VERIFICATION CHECKS PASSED!");

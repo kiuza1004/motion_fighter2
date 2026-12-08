@@ -1,21 +1,14 @@
 /**
- * 스탠드 전신(2.0m) / 상반신(1.2m) 모션캡처 엔진 (MediaPipe PoseLandmarker)
+ * 스탠드 전신(2.0m) / 상반신(1.2m) 모션캡처 엔진 (MediaPipe PoseLandmarker) — v2.5.0
  *
- * [2D 카메라 정면 인식 최적화 — 사이드/수직/X교차 7종 완전 분리 체계]
- * 카메라 앞(Z축)으로 뻗는 모션 대신 2D 화면(X/Y 평면)에서 99% 정확히 구분되는 동작만 사용:
- *  1. 약공격 (jab)     : 한 팔만 옆으로 수평 쭉 뻗기 (사이드 펀치)
- *  2. 특수기 (hadoken) : 양팔을 양옆으로 활짝 T자 펼치기 (T-포즈 기 방출)
- *  3. 강공격 (kick)    : [1.2m] 한 팔만 머리 위로 높이 들기 / [2.0m] 한쪽 다리 옆·위로 높게 차올리기
- *  4. 가드 (guard)     : 양팔을 가슴 앞에서 X자로 교차하기 (X-크로스 가드)
- *  5. 필살기 (super)   : 양팔을 머리 위로 높게 만세 (Y자 만세)
+ * [1.2m 좁은 화각 + 2.0m 전신 완벽 대응 — 100% 화면 내부 2D 무중복 7종 체계]
+ *  1. 약공격 (jab)     : 한 팔만 어깨~귀 높이로 ㄱ자 들기/사이드 훅 (1.2m 화면 밖 잘림 제로!)
+ *  2. 특수기 (hadoken) : 양팔을 귀 옆으로 W자("손들어!") 더블 기 모으기 (2.0m에서는 T자도 함께 허용)
+ *  3. 강공격 (kick)    : [1.2m] 한 팔만 머리 위로 높이 쭉 들기 / [2.0m] 한쪽 다리 옆·위로 높게 차올리기
+ *  4. 가드 (guard)     : 양팔 가슴 앞에서 X자 교차
+ *  5. 필살기 (super)   : 양팔 머리 위로 높이 쭉 뻗어 만세 (Y자)
  *  6. 회피 (dodge)     : 영점 기준선에서 상체/전신 좌·우 크게 이동
  *  7. 점프 (jump)      : 어깨+머리가 기준선 위로 동시 상승하는 제자리 점프
- *
- * [오감지 원천 차단 5중 보호]
- *  - 고신뢰도 관절 가시성(visibility >= 0.65) + 인체 비율 검증 (배경/사물 완전 차단)
- *  - EMA 스무딩으로 웹캠 미세 떨림 제거
- *  - 진입 시 최초 12프레임(~0.65초) 자동 중립 영점 학습
- *  - 7종 모든 동작 간 2D 기하학적 상호 배타 조건 + 중립 복귀 래치(Return-to-Neutral Latch)
  */
 
 const POSE_CONNECTIONS_UPPER = [
@@ -29,21 +22,22 @@ const POSE_CONNECTIONS_FULL = [
 ];
 
 const POSE_ACTION_KR = {
-  jab: "🥊 사이드 펀치 (약공격)",
+  jab: "🥊 한 팔 ㄱ자 훅 (약공격)",
   kick: "🦵 강공격!",
-  hadoken: "🌀 양팔 T자 펼치기 (특수기)",
+  hadoken: "🌀 양팔 W자 기 모으기 (특수기)",
   guard: "🛡 X자 크로스 가드",
   super: "🔥 양팔 만세 (필살기)",
   jump: "⬆ 제자리 점프!",
   None: "🟢 대기 중 (중립 안정)"
 };
 
-const MIN_VIS = 0.65;
+const CORE_VIS = 0.65;
+const LIMB_VIS = 0.56;
 
-function isPointValid(pt, minVis = MIN_VIS) {
+function isPointValid(pt, minVis = LIMB_VIS, edgeMargin = 0.005) {
   if (!pt) return false;
   const vis = pt.visibility ?? 1;
-  return vis >= minVis && pt.x >= 0.015 && pt.x <= 0.985 && pt.y >= 0.015 && pt.y <= 0.985;
+  return vis >= minVis && pt.x >= edgeMargin && pt.x <= (1 - edgeMargin) && pt.y >= edgeMargin && pt.y <= (1 - edgeMargin);
 }
 
 function jointAngleDeg(a, b, c) {
@@ -74,9 +68,8 @@ export class PoseVisionProcessor {
     this.calibSamples = [];
     this.CALIB_FRAMES_NEEDED = 12;
 
-    // Sensitivity (adjustable from slider 10..25)
     this.swayThreshold = 0.13;
-    this.sideReachRatio = 0.84; // Side arm reach / shoulderW
+    this.sideReachRatio = 0.42; // Easy in-frame lateral elbow/wrist raise threshold
 
     this.lastCenterOffset = 0;
     this.resetStability();
@@ -124,10 +117,9 @@ export class PoseVisionProcessor {
   }
 
   setSensitivityFromDegrees(deg) {
-    // Slider 10 (sensitive) .. 25 (strict)
     const t = Math.max(0, Math.min(1, (deg - 10) / 15));
-    this.swayThreshold = 0.095 + t * 0.11;   // 9.5% .. 20.5% body shift
-    this.sideReachRatio = 0.76 + t * 0.22;   // 0.76 .. 0.98 shoulder-widths sideways
+    this.swayThreshold = 0.095 + t * 0.11;
+    this.sideReachRatio = 0.34 + t * 0.22; // 0.34 .. 0.56 (stays well inside 1.2m frame!)
   }
 
   resetStability() {
@@ -136,7 +128,6 @@ export class PoseVisionProcessor {
     this.confirmedAction = "None";
     this.lastActionTime = 0;
 
-    // Return-to-neutral latches: prevent static/repeated firing until returning to neutral!
     this.latches = {
       jab: true,
       kick: true,
@@ -158,7 +149,7 @@ export class PoseVisionProcessor {
     const nose = lm[0];
     const ls = lm[11];
     const rs = lm[12];
-    if (!isPointValid(nose, 0.60) || !isPointValid(ls, 0.65) || !isPointValid(rs, 0.65)) {
+    if (!isPointValid(nose, 0.60, 0.02) || !isPointValid(ls, CORE_VIS, 0.02) || !isPointValid(rs, CORE_VIS, 0.02)) {
       return false;
     }
 
@@ -184,7 +175,7 @@ export class PoseVisionProcessor {
       this.landmarks = raw.map(p => ({ x: p.x, y: p.y, z: p.z ?? 0, visibility: p.visibility ?? 1 }));
       return this.landmarks;
     }
-    const alpha = 0.54;
+    const alpha = 0.56;
     for (let i = 0; i < raw.length; i++) {
       const prev = this.landmarks[i];
       const cur = raw[i];
@@ -248,8 +239,8 @@ export class PoseVisionProcessor {
     const shoulderMidX = (ls.x + rs.x) * 0.5;
     const shoulderMidY = (ls.y + rs.y) * 0.5;
     const shoulderW = Math.max(0.09, Math.hypot(ls.x - rs.x, ls.y - rs.y));
-    const shoulderSign = Math.sign(ls.x - rs.x) || 1; // Normal upright left-vs-right shoulder axis
-    const hipsValid = isPointValid(lh, 0.58) && isPointValid(rh, 0.58);
+    const shoulderSign = Math.sign(ls.x - rs.x) || 1;
+    const hipsValid = isPointValid(lh, 0.56) && isPointValid(rh, 0.56);
     const hipMidY = hipsValid ? (lh.y + rh.y) * 0.5 : (shoulderMidY + shoulderW * 1.45);
     const bodyCenterX = (this.preset === "full" && hipsValid)
       ? (shoulderMidX * 0.5 + (lh.x + rh.x) * 0.25)
@@ -302,15 +293,15 @@ export class PoseVisionProcessor {
       if (shoulderW < 0.14) {
         this.distanceOk = false;
         this.distanceHint = "조금 더 가까이 오세요 (권장 1.2m)";
-      } else if (shoulderW > 0.50) {
+      } else if (shoulderW > 0.52) {
         this.distanceOk = false;
-        this.distanceHint = "양팔이 보이게 뒤로 물러나세요 (1.2m)";
+        this.distanceHint = "어깨·팔꿈치가 보이게 조금 뒤로 (1.2m)";
       } else {
         this.distanceOk = true;
         this.distanceHint = "상반신 1.2m 양호 ✓";
       }
     } else {
-      const legsValid = isPointValid(lk, 0.55) || isPointValid(rk, 0.55) || isPointValid(la, 0.5) || isPointValid(ra, 0.5);
+      const legsValid = isPointValid(lk, 0.52) || isPointValid(rk, 0.52) || isPointValid(la, 0.48) || isPointValid(ra, 0.48);
       if (!legsValid || shoulderW > 0.36) {
         this.distanceOk = false;
         this.distanceHint = "전신이 보이게 뒤로 이동 (권장 2.0m)";
@@ -320,98 +311,101 @@ export class PoseVisionProcessor {
       }
     }
 
-    // 3. Per-Limb 2D Geometry Features (ZERO Z-depth dependency!)
-    const lArmOk = isPointValid(le, MIN_VIS) && isPointValid(lw, MIN_VIS);
-    const rArmOk = isPointValid(re, MIN_VIS) && isPointValid(rw, MIN_VIS);
+    // 3. Per-Limb 100% In-Frame 2D Geometry Features
+    const lArmOk = isPointValid(le, LIMB_VIS) && isPointValid(lw, LIMB_VIS);
+    const rArmOk = isPointValid(re, LIMB_VIS) && isPointValid(rw, LIMB_VIS);
     const bothArmsOk = lArmOk && rArmOk;
 
     const lElbowDeg = lArmOk ? jointAngleDeg(ls, le, lw) : 0;
     const rElbowDeg = rArmOk ? jointAngleDeg(rs, re, rw) : 0;
 
-    // Outward lateral reach along each arm's own outer side (+1 = extending outward from shoulder!)
-    const lSideReach = lArmOk ? ((lw.x - ls.x) * shoulderSign) / shoulderW : 0;
-    const rSideReach = rArmOk ? ((rs.x - rw.x) * shoulderSign) / shoulderW : 0;
-    const lAtShoulderBand = lArmOk && Math.abs(lw.y - ls.y) <= shoulderW * 0.55;
-    const rAtShoulderBand = rArmOk && Math.abs(rw.y - rs.y) <= shoulderW * 0.55;
+    // Outward lateral offset of wrist & elbow from shoulder (+1 = outward to that arm's side)
+    const lWristSide = lArmOk ? ((lw.x - ls.x) * shoulderSign) / shoulderW : 0;
+    const rWristSide = rArmOk ? ((rs.x - rw.x) * shoulderSign) / shoulderW : 0;
+    const lElbowSide = lArmOk ? ((le.x - ls.x) * shoulderSign) / shoulderW : 0;
+    const rElbowSide = rArmOk ? ((rs.x - re.x) * shoulderSign) / shoulderW : 0;
 
-    // Cleanly extended sideways arm
-    const lOutSide = lArmOk && lSideReach >= this.sideReachRatio && lAtShoulderBand && lElbowDeg >= 130;
-    const rOutSide = rArmOk && rSideReach >= this.sideReachRatio && rAtShoulderBand && rElbowDeg >= 130;
+    // High overhead straight arm (Super / 1.2m Kick): wrist clearly ABOVE head with straight elbow!
+    const lSkyHigh = lArmOk && lw.y < nose.y - shoulderW * 0.42 && lElbowDeg >= 125;
+    const rSkyHigh = rArmOk && rw.y < nose.y - shoulderW * 0.42 && rElbowDeg >= 125;
 
-    // Cleanly raised high above head
-    const lHighUp = lArmOk && lw.y < nose.y - shoulderW * 0.45 && lElbowDeg >= 122;
-    const rHighUp = rArmOk && rw.y < nose.y - shoulderW * 0.45 && rElbowDeg >= 122;
+    // In-Frame Side/L-Hook Raise (stays 100% inside 1.2m camera frame!):
+    // Wrist raised into ear~shoulder band AND outside shoulder (L-shape flex OR side extension!), NOT sky-high!
+    const lInBand = lArmOk && lw.y >= nose.y - shoulderW * 0.36 && lw.y <= ls.y + shoulderW * 0.25;
+    const rInBand = rArmOk && rw.y >= nose.y - shoulderW * 0.36 && rw.y <= rs.y + shoulderW * 0.25;
+    const lSideHook = lInBand && !lSkyHigh &&
+      (lWristSide >= this.sideReachRatio || lElbowSide >= this.sideReachRatio * 0.85) &&
+      (le.y <= ls.y + shoulderW * 0.55);
+    const rSideHook = rInBand && !rSkyHigh &&
+      (rWristSide >= this.sideReachRatio || rElbowSide >= this.sideReachRatio * 0.85) &&
+      (re.y <= rs.y + shoulderW * 0.55);
 
-    // Arm relaxed/down (not side-extended and not high)
-    const lDown = !lArmOk || (lSideReach < this.sideReachRatio * 0.58 && lw.y > shoulderMidY - shoulderW * 0.08);
-    const rDown = !rArmOk || (rSideReach < this.sideReachRatio * 0.58 && rw.y > shoulderMidY - shoulderW * 0.08);
+    // Relaxed / Down arm (resting naturally below shoulder)
+    const lDown = !lArmOk || (lw.y > ls.y + shoulderW * 0.35 && lWristSide < this.sideReachRatio * 0.8);
+    const rDown = !rArmOk || (rw.y > rs.y + shoulderW * 0.35 && rWristSide < this.sideReachRatio * 0.8);
 
     // 4. Mutually-Exclusive 2D Action Classification
     let detected = "None";
 
-    // 4a. SUPER — 양팔 머리 위 만세 (Y-Pose)
-    const isSuperPose = bothArmsOk && lHighUp && rHighUp;
+    // 4a. SUPER — 양팔 머리 위로 높이 쭉 뻗어 만세 (Y-Pose)
+    const isSuperPose = bothArmsOk && lSkyHigh && rSkyHigh;
     if (!isSuperPose && (!lArmOk || lw.y > nose.y) && (!rArmOk || rw.y > nose.y)) {
       this.latches.super = true;
     }
 
-    // 4b. HADOKEN — 양팔 양옆 활짝 T자 펼치기 (T-Pose!)
-    const isHadokenPose = bothArmsOk && lOutSide && rOutSide;
-    if (!isHadokenPose && lSideReach < this.sideReachRatio * 0.6 && rSideReach < this.sideReachRatio * 0.6) {
+    // 4b. GUARD — 양팔 가슴 앞 X자 교차 (X-Cross Guard)
+    const wristsCrossedX = bothArmsOk && ((lw.x - rw.x) * shoulderSign < -shoulderW * 0.04);
+    const wristsInChestBand = bothArmsOk &&
+      lw.y >= nose.y - shoulderW * 0.08 && lw.y <= hipMidY - shoulderW * 0.04 &&
+      rw.y >= nose.y - shoulderW * 0.08 && rw.y <= hipMidY - shoulderW * 0.04;
+    const isGuardPose = wristsCrossedX && wristsInChestBand;
+
+    // 4c. HADOKEN — 양팔 귀/어깨 옆으로 W자("손들어!" 더블 ㄱ자) 펼치기! (1.2m 화면 안에 100% 들어옴! 2.0m T자도 자연 포함!)
+    const isHadokenPose = bothArmsOk && lSideHook && rSideHook && !wristsCrossedX;
+    if (!isHadokenPose && lDown && rDown) {
       this.latches.hadoken = true;
     }
 
-    // 4c. GUARD — 양팔 가슴 앞 X자 교차 (X-Cross Guard!)
-    // Wrists cross past each other horizontally in front of upper torso (opposite of shoulderSign!)
-    const wristsCrossedX = bothArmsOk && ((lw.x - rw.x) * shoulderSign < -shoulderW * 0.05);
-    const wristsInChestBand = bothArmsOk &&
-      lw.y >= nose.y - shoulderW * 0.08 && lw.y <= hipMidY - shoulderW * 0.05 &&
-      rw.y >= nose.y - shoulderW * 0.08 && rw.y <= hipMidY - shoulderW * 0.05;
-    const isGuardPose = wristsCrossedX && wristsInChestBand;
-
-    // 4d. KICK — [전신 2.0m] 한쪽 다리 높게/옆으로 차올리기 | [상반신 1.2m] 한 팔만 머리 위로 높이 들기
+    // 4d. KICK — [전신 2.0m] 한쪽 다리 높게/옆으로 차기 | [상반신 1.2m] 한 팔만 머리 위로 높이 쭉 들기
     let isKickPose = false;
     if (this.preset === "full") {
-      const lKneeUp = isPointValid(lh, 0.60) && isPointValid(lk, 0.62) &&
-        (this.baseline.lKneeY - lk.y >= shoulderW * 0.45) &&
+      const lKneeUp = isPointValid(lh, 0.58) && isPointValid(lk, 0.60) &&
+        (this.baseline.lKneeY - lk.y >= shoulderW * 0.44) &&
         (lk.y <= hipMidY + shoulderW * 0.30);
-      const rKneeUp = isPointValid(rh, 0.60) && isPointValid(rk, 0.62) &&
-        (this.baseline.rKneeY - rk.y >= shoulderW * 0.45) &&
+      const rKneeUp = isPointValid(rh, 0.58) && isPointValid(rk, 0.60) &&
+        (this.baseline.rKneeY - rk.y >= shoulderW * 0.44) &&
         (rk.y <= hipMidY + shoulderW * 0.30);
-      // Also detect Taekwondo Side Kick (ankle extended far out sideways + lifted!)
-      const lSideKick = isPointValid(lh, 0.60) && isPointValid(la, 0.60) &&
-        Math.abs(la.x - lh.x) >= shoulderW * 0.85 && la.y < this.baseline.lKneeY + shoulderW * 0.15;
-      const rSideKick = isPointValid(rh, 0.60) && isPointValid(ra, 0.60) &&
-        Math.abs(ra.x - rh.x) >= shoulderW * 0.85 && ra.y < this.baseline.rKneeY + shoulderW * 0.15;
+      const lSideKick = isPointValid(lh, 0.58) && isPointValid(la, 0.56) &&
+        Math.abs(la.x - lh.x) >= shoulderW * 0.82 && la.y < this.baseline.lKneeY + shoulderW * 0.15;
+      const rSideKick = isPointValid(rh, 0.58) && isPointValid(ra, 0.56) &&
+        Math.abs(ra.x - rh.x) >= shoulderW * 0.82 && ra.y < this.baseline.rKneeY + shoulderW * 0.15;
 
       isKickPose = lKneeUp || rKneeUp || lSideKick || rSideKick;
       if (!isKickPose) {
-        const lRest = !isPointValid(lk, 0.5) || (this.baseline.lKneeY - lk.y < shoulderW * 0.22);
-        const rRest = !isPointValid(rk, 0.5) || (this.baseline.rKneeY - rk.y < shoulderW * 0.22);
+        const lRest = !isPointValid(lk, 0.48) || (this.baseline.lKneeY - lk.y < shoulderW * 0.22);
+        const rRest = !isPointValid(rk, 0.48) || (this.baseline.rKneeY - rk.y < shoulderW * 0.22);
         if (lRest && rRest) this.latches.kick = true;
       }
     } else {
-      // Upper-Body 1.2m: Strictly ONE arm high above head, OTHER arm down!
-      isKickPose = (lHighUp && rDown) || (rHighUp && lDown);
+      isKickPose = (lSkyHigh && rDown) || (rSkyHigh && lDown);
       if (!isKickPose && (!lArmOk || lw.y > nose.y) && (!rArmOk || rw.y > nose.y)) {
         this.latches.kick = true;
       }
     }
 
-    // 4e. JAB — 한 팔만 옆으로 수평 쭉 뻗기 (사이드 펀치! 양팔 T자와 완전 분리!)
-    const isJabPose = (lOutSide && rDown) || (rOutSide && lDown);
-    if (!isJabPose && lSideReach < this.sideReachRatio * 0.58 && rSideReach < this.sideReachRatio * 0.58) {
+    // 4e. JAB — 한 팔만 어깨~귀 옆으로 ㄱ자 들기 / 사이드 훅! (다른 팔은 반드시 내림 -> W자/T자와 0% 겹침!)
+    const isJabPose = !wristsCrossedX && ((lSideHook && rDown) || (rSideHook && lDown));
+    if (!isJabPose && lDown && rDown) {
       this.latches.jab = true;
     }
 
-    // Priority Resolution (All 5 poses are 2D-disjoint!)
+    // Priority Resolution (All 5 poses mutually disjoint!)
     if (isSuperPose) detected = "super";
+    else if (isGuardPose) detected = "guard";
     else if (isHadokenPose) detected = "hadoken";
     else if (isKickPose) detected = "kick";
-    else if (isGuardPose) detected = "guard";
     else if (isJabPose) detected = "jab";
 
-    // Stability Frame Streak & Latch Execution
     if (detected === this.actionStreakName && detected !== "None") {
       this.actionStreakCount++;
     } else {
@@ -425,7 +419,7 @@ export class PoseVisionProcessor {
 
     const neededFrames =
       detected === "super" ? 3 :
-      detected === "hadoken" ? 3 :
+      detected === "hadoken" ? 2 :
       detected === "guard" ? 2 : 2;
 
     if (detected !== "None" && this.actionStreakCount >= neededFrames) {
@@ -441,7 +435,7 @@ export class PoseVisionProcessor {
       this.confirmedAction = "None";
     }
 
-    // 5. Lateral Dodge (Body Center X shift vs Calibrated Baseline + Neutral Return Latch)
+    // 5. Lateral Dodge (Body Center X shift vs Calibrated Baseline)
     const rawOffset = -(bodyCenterX - this.baseline.centerX);
     this.lastCenterOffset = this.lastCenterOffset * 0.45 + rawOffset * 0.55;
 
@@ -468,7 +462,7 @@ export class PoseVisionProcessor {
       onConfirmedAction?.(swayDir < 0 ? "dodgeLeft" : "dodgeRight", { offset: this.lastCenterOffset });
     }
 
-    // 6. Vertical Jump (Both Shoulders + Nose rise cleanly above resting baseline!)
+    // 6. Vertical Jump (Both Shoulders + Nose rise cleanly above resting baseline)
     const shoulderRise = this.baseline.shoulderMidY - shoulderMidY;
     const noseRise = this.baseline.noseY - nose.y;
     const jumpThresh = this.preset === "full" ? shoulderW * 0.34 : shoulderW * 0.30;
@@ -515,11 +509,11 @@ export class PoseVisionProcessor {
     const my = (ny) => ny * h;
 
     ctx.save();
-    const padX = this.preset === "full" ? w * 0.14 : w * 0.08;
+    const padX = this.preset === "full" ? w * 0.12 : w * 0.06;
     const padTop = this.preset === "full" ? h * 0.04 : h * 0.06;
     const padBot = this.preset === "full" ? h * 0.04 : h * 0.08;
 
-    ctx.fillStyle = "rgba(0, 0, 0, 0.30)";
+    ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
     ctx.fillRect(0, 0, padX, h);
     ctx.fillRect(w - padX, 0, padX, h);
 
@@ -564,7 +558,7 @@ export class PoseVisionProcessor {
     ctx.lineWidth = 3;
     for (const [a, b] of conns) {
       const pa = lm[a], pb = lm[b];
-      if (!isPointValid(pa, 0.55) || !isPointValid(pb, 0.55)) continue;
+      if (!isPointValid(pa, 0.50) || !isPointValid(pb, 0.50)) continue;
       ctx.beginPath();
       ctx.moveTo(mx(pa.x), my(pa.y));
       ctx.lineTo(mx(pb.x), my(pb.y));
@@ -577,8 +571,8 @@ export class PoseVisionProcessor {
 
     for (const idx of joints) {
       const pt = lm[idx];
-      if (!isPointValid(pt, 0.55)) continue;
-      const highConf = isPointValid(pt, MIN_VIS);
+      if (!isPointValid(pt, 0.50)) continue;
+      const highConf = isPointValid(pt, LIMB_VIS);
       ctx.fillStyle = !highConf
         ? "rgba(255,255,255,0.35)"
         : (idx === 15 || idx === 16) ? "#ffd32a"
