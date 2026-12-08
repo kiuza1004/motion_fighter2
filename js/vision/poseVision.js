@@ -1,5 +1,5 @@
 /**
- * 스탠드 상반신(1.2m) 초고인식·저피로 모션캡처 엔진 (MediaPipe PoseLandmarker) — v4.1.0
+ * 스탠드 상반신(1.2m) 초고인식·저피로 모션캡처 엔진 (MediaPipe PoseLandmarker) — v4.1.1
  *
  * [인식률 극대화 + 피로도 최소화 — 7종 완전 분리 체계]
  *  1. 약공격 (jab)     : 왼손(왼쪽 팔)만 어깨 위로 가볍게 들기 (오른손은 아래)
@@ -8,10 +8,10 @@
  *  4. 가드 (guard)     : 양팔을 가슴 앞에서 X자로 교차하기
  *  5. 필살기 (super)   : 양손을 머리 위로 만세! (양손 간격 벌림)
  *  6. 회피 (dodge)     : 영점 기준선에서 상체 좌·우 기울이기(스웨이)
- *  7. 점프 (jump)      : 가볍게 폴짝 / 까치발 들기 (어깨+머리 살짝 상승으로 즉시 반응!)
+ *  7. 점프 (jump)      : 고개를 아래에서 위로 들기 (턱 치켜들기 — 몸을 띄우지 않아 피로 0!)
  *
  * - 배경/사물 차단(코·양어깨 가시성 >= 0.62 + 인체 비율 검증) 유지
- * - 정지·휴식(팔 내림/책상 위) 오감지 0건 유지 + 개별 팔 복귀 래치로 연타 쾌적화
+ * - 정지·휴식(팔 내림/책상 위)·고개 숙였다 정면 복귀 오감지 0건 유지
  */
 
 const POSE_CONNECTIONS_UPPER = [
@@ -25,7 +25,7 @@ const POSE_ACTION_KR = {
   hadoken: "🌀 양손 장풍 모으기 (특수기)",
   guard: "🛡 X자 크로스 가드",
   super: "🔥 양손 만세 (필살기)",
-  jump: "⬆ 점프!",
+  jump: "⬆ 고개 위로 들기 (점프!)",
   None: "🟢 대기 중 (중립 안정)"
 };
 
@@ -55,9 +55,11 @@ export class PoseVisionProcessor {
     this.CALIB_FRAMES_NEEDED = 10;
 
     this.swayThreshold = 0.12;
-    this.jumpRiseRatio = 0.15; // Easy light hop or tiptoe lift (zero exhaustion!)
+    this.headLiftRatio = 0.085; // Comfortable chin-up / down-to-up head lift (normalized to shoulderW)
 
     this.lastCenterOffset = 0;
+    this.lastHeadLift = 0;
+    this.headLiftActive = false;
     this.resetStability();
   }
 
@@ -106,7 +108,7 @@ export class PoseVisionProcessor {
     // Slider 10 (sensitive) .. 25 (strict)
     const t = Math.max(0, Math.min(1, (deg - 10) / 15));
     this.swayThreshold = 0.085 + t * 0.105; // 8.5% .. 19% body sway
-    this.jumpRiseRatio = 0.12 + t * 0.10;   // 12% .. 22% shoulderW vertical rise
+    this.headLiftRatio = 0.068 + t * 0.052; // 6.8% .. 12% shoulderW head-lift pitch
   }
 
   resetStability() {
@@ -129,6 +131,8 @@ export class PoseVisionProcessor {
     this.lastSwayTime = 0;
     this.jumpStreakCount = 0;
     this.lastJumpTime = 0;
+    this.headLiftHistory = [];
+    this.headLiftActive = false;
   }
 
   _isValidHumanSubject(lm) {
@@ -210,6 +214,7 @@ export class PoseVisionProcessor {
     const lm = this._smoothLandmarks(raw);
 
     const nose = lm[0];
+    const le = lm[7], re = lm[8];
     const ls = lm[11], rs = lm[12];
     const lw = lm[15], rw = lm[16];
     const lh = lm[23], rh = lm[24];
@@ -220,6 +225,10 @@ export class PoseVisionProcessor {
     const shoulderSign = Math.sign(ls.x - rs.x) || 1;
     const hipsValid = isPointValid(lh, 0.5) && isPointValid(rh, 0.5);
     const hipMidY = hipsValid ? (lh.y + rh.y) * 0.5 : (shoulderMidY + shoulderW * 1.45);
+    const earsValid = isPointValid(le, 0.45) && isPointValid(re, 0.45);
+    const earMidY = earsValid ? (le.y + re.y) * 0.5 : null;
+    const neckLen = shoulderMidY - nose.y;
+    const earToNose = earsValid ? (earMidY - nose.y) : null;
 
     // 1. Fast Auto-Calibration (first 10 stable frames ~0.55s -> ZERO false triggers!)
     if (!this.baseline) {
@@ -227,16 +236,21 @@ export class PoseVisionProcessor {
         centerX: shoulderMidX,
         shoulderW,
         shoulderMidY,
-        noseY: nose.y
+        noseY: nose.y,
+        neckLen,
+        earToNose
       });
 
       if (this.calibSamples.length >= this.CALIB_FRAMES_NEEDED) {
         const avg = (arr) => arr.reduce((a, b) => a + b, 0) / arr.length;
+        const earSamples = this.calibSamples.map(s => s.earToNose).filter(v => v !== null);
         this.baseline = {
           centerX: avg(this.calibSamples.map(s => s.centerX)),
           shoulderW: avg(this.calibSamples.map(s => s.shoulderW)),
           shoulderMidY: avg(this.calibSamples.map(s => s.shoulderMidY)),
-          noseY: avg(this.calibSamples.map(s => s.noseY))
+          noseY: avg(this.calibSamples.map(s => s.noseY)),
+          neckLen: avg(this.calibSamples.map(s => s.neckLen)),
+          earToNose: earSamples.length >= 4 ? avg(earSamples) : null
         };
       }
 
@@ -383,31 +397,69 @@ export class PoseVisionProcessor {
       onConfirmedAction?.(swayDir < 0 ? "dodgeLeft" : "dodgeRight", { offset: this.lastCenterOffset });
     }
 
-    // 6. Easy Effortless Jump (Light Hop OR Tiptoe Lift: nose + shoulders rise by just ~15% shoulderW!)
-    const shoulderRise = this.baseline.shoulderMidY - shoulderMidY;
-    const noseRise = this.baseline.noseY - nose.y;
-    const jumpThresh = shoulderW * this.jumpRiseRatio;
-    const isJumping = noseRise >= jumpThresh && shoulderRise >= jumpThresh * 0.72;
+    // 6. Head-Lift Jump: 고개를 아래에서 위로 들기 (턱 치켜들기 — Down->Up Sweep OR Direct Chin-Up!)
+    //    - earToNose pitch increases sharply when tilting chin up (nose rises & ears dip)
+    //    - neckLen (shoulderMidY - nose.y) also rises even if ears are occluded, and NEVER triggers on shoulder shrugs
+    const neckLift = neckLen - this.baseline.neckLen;
+    if (earsValid && this.baseline.earToNose === null) {
+      this.baseline.earToNose = earToNose;
+    }
+    const pitchLift = (earsValid && this.baseline.earToNose !== null)
+      ? (earToNose - this.baseline.earToNose)
+      : null;
+    const headLift = pitchLift !== null
+      ? (pitchLift * 0.62 + neckLift * 0.38)
+      : neckLift;
+    this.lastHeadLift = headLift;
 
-    if (noseRise < jumpThresh * 0.42) {
+    // Track recent 750ms head-lift window to reward natural "아래에서 위로 휙 들기 (Down -> Up)" motion!
+    this.headLiftHistory.push({ t: nowMs, v: headLift });
+    const winCutoff = nowMs - 750;
+    while (this.headLiftHistory.length > 0 && this.headLiftHistory[0].t < winCutoff) {
+      this.headLiftHistory.shift();
+    }
+    let recentMinLift = headLift;
+    for (let i = 0; i < this.headLiftHistory.length; i++) {
+      if (this.headLiftHistory[i].v < recentMinLift) recentMinLift = this.headLiftHistory[i].v;
+    }
+
+    const liftThresh = shoulderW * this.headLiftRatio;
+    // Pattern A: Direct chin-up lift above neutral
+    const isDirectChinUp = headLift >= liftThresh;
+    // Pattern B: Down-to-Up sweep (dipped slightly down, then lifted clearly ABOVE neutral!)
+    const isDownToUpSweep =
+      recentMinLift <= -liftThresh * 0.45 &&
+      headLift >= liftThresh * 0.48 &&
+      (headLift - recentMinLift) >= liftThresh * 1.15;
+
+    const isHeadJumping = isDirectChinUp || isDownToUpSweep;
+    this.headLiftActive = isHeadJumping;
+
+    if (headLift < liftThresh * 0.35) {
       this.latches.jump = true;
-      if (Math.abs(noseRise) < jumpThresh * 0.28 && detected === "None") {
-        this.baseline.shoulderMidY = this.baseline.shoulderMidY * 0.994 + shoulderMidY * 0.006;
-        this.baseline.noseY = this.baseline.noseY * 0.994 + nose.y * 0.006;
+      // Gently track tiny posture drift ONLY when head is calmly near neutral
+      if (Math.abs(headLift) < liftThresh * 0.25 && detected === "None") {
+        this.baseline.shoulderMidY = this.baseline.shoulderMidY * 0.996 + shoulderMidY * 0.004;
+        this.baseline.noseY = this.baseline.noseY * 0.996 + nose.y * 0.004;
+        this.baseline.neckLen = this.baseline.neckLen * 0.996 + neckLen * 0.004;
+        if (earsValid && this.baseline.earToNose !== null) {
+          this.baseline.earToNose = this.baseline.earToNose * 0.996 + earToNose * 0.004;
+        }
       }
     }
 
-    if (isJumping) this.jumpStreakCount++;
+    if (isHeadJumping) this.jumpStreakCount++;
     else this.jumpStreakCount = 0;
 
     let finalLabel = POSE_ACTION_KR[detected] || "🟢 대기 중 (중립 안정)";
-    // Trigger immediately on 1st confirmed jump frame so short light hops NEVER get missed!
+    // Snappy 1-frame trigger on confirmed chin-up / down-to-up sweep!
     if (this.jumpStreakCount >= 1 && this.latches.jump && (nowMs - this.lastJumpTime > 420)) {
       this.latches.jump = false;
       this.lastJumpTime = nowMs;
+      this.headLiftHistory.length = 0;
       finalLabel = POSE_ACTION_KR.jump;
-      onConfirmedAction?.("jump", { rise: noseRise });
-    } else if (isJumping) {
+      onConfirmedAction?.("jump", { lift: headLift });
+    } else if (isHeadJumping) {
       finalLabel = POSE_ACTION_KR.jump;
     }
 
@@ -500,10 +552,24 @@ export class PoseVisionProcessor {
     for (const idx of [0, 11, 12, 13, 14, 15, 16, 23, 24]) {
       const pt = lm[idx];
       if (!isPointValid(pt, 0.42)) continue;
-      ctx.fillStyle = idx === 15 ? "#2ed573" : idx === 16 ? "#ffa502" : "#ffffff";
+      ctx.fillStyle = idx === 15 ? "#2ed573"
+        : idx === 16 ? "#ffa502"
+        : (idx === 0 && this.headLiftActive) ? "#18dcff"
+        : "#ffffff";
       ctx.beginPath();
-      ctx.arc(mx(pt.x), my(pt.y), (idx === 15 || idx === 16) ? 5.5 : 3.5, 0, Math.PI * 2);
+      ctx.arc(mx(pt.x), my(pt.y), (idx === 15 || idx === 16) ? 5.5 : (idx === 0 && this.headLiftActive ? 5.5 : 3.5), 0, Math.PI * 2);
       ctx.fill();
+    }
+    if (this.headLiftActive && isPointValid(lm[0], 0.42)) {
+      const nx = mx(lm[0].x);
+      const ny = my(lm[0].y);
+      ctx.strokeStyle = "#18dcff";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(nx, ny - 8); ctx.lineTo(nx, ny - 24);
+      ctx.lineTo(nx - 6, ny - 18);
+      ctx.moveTo(nx, ny - 24); ctx.lineTo(nx + 6, ny - 18);
+      ctx.stroke();
     }
   }
 }

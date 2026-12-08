@@ -24,7 +24,7 @@ const DEMO_META = {
     guard:   { title: "가드 — 가슴 앞 X자 교차!",          tip: "양팔을 가슴 앞에서 X자로 교차해 방어하세요",               color: "#70a1ff" },
     super:   { title: "필살기 — 양손 머리 위 만세!",        tip: "양손을 머리 위로 활짝 벌려 만세하세요",                    color: "#ffd32a" },
     dodge:   { title: "좌/우 회피 — 상체 스웨이",          tip: "초록 기준선에서 상체를 좌/우로 기울이세요",                color: "#a29bfe" },
-    jump:    { title: "점프 — 가볍게 폴짝 / 까치발!",       tip: "힘들게 뛰지 않아도 까치발·살짝 폴짝이면 바로 점프!",       color: "#18dcff" }
+    jump:    { title: "점프 — 고개 아래에서 위로 들기!",     tip: "고개를 살짝 숙였다가 위로 휙 들거나 턱을 위로 치켜드세요!", color: "#18dcff" }
   },
   full: {
     jab:     { title: "약공격 — 한 팔 ㄱ자/옆 훅!",     tip: "한 팔만 어깨~귀 옆으로 ㄱ자 훅(또는 옆 뻗기)!",    color: "#2ed573" },
@@ -283,8 +283,27 @@ export class MotionDemoPlayer {
 
     let offsetX = 0;
     let jumpY = 0;
+    let headPitchOffset = 0; // Negative = look up (chin up), Positive = look down
     if (this.action === "dodge") offsetX = Math.sin(phase * Math.PI * 2) * 58;
-    else if (this.action === "jump") jumpY = -k * 34;
+    else if (this.action === "jump") {
+      if (isFull) {
+        jumpY = -k * 34;
+      } else {
+        // Upper 1.2m: Down-to-Up head lift (고개 아래로 살짝 숙였다가 위로 휙 들기!)
+        if (phase < 0.24) {
+          const downK = easeInOut(phase / 0.24);
+          headPitchOffset = downK * 7;
+        } else if (phase < 0.42) {
+          const upK = easeInOut((phase - 0.24) / 0.18);
+          headPitchOffset = lerp(7, -11, upK);
+        } else if (phase < 0.72) {
+          headPitchOffset = -11;
+        } else {
+          const retK = easeInOut((phase - 0.72) / 0.28);
+          headPitchOffset = lerp(-11, 0, retK);
+        }
+      }
+    }
 
     const cx = baseCx + offsetX;
     const scale = isFull ? 0.85 : 1.10;
@@ -351,21 +370,33 @@ export class MotionDemoPlayer {
       this._drawTargetRing(ctx, lSh.x + 22 * scale, headY - 28 * scale, accent, k);
       this._drawTargetRing(ctx, rSh.x - 22 * scale, headY - 28 * scale, accent, k);
     } else if (this.action === "jump") {
-      lEl = { x: lSh.x + 16 * scale, y: shY + 12 * scale };
-      lWr = { x: lSh.x + 22 * scale, y: shY - 4 * scale * k };
-      rEl = { x: rSh.x - 16 * scale, y: shY + 12 * scale };
-      rWr = { x: rSh.x - 22 * scale, y: shY - 4 * scale * k };
       if (isFull) {
+        lEl = { x: lSh.x + 16 * scale, y: shY + 12 * scale };
+        lWr = { x: lSh.x + 22 * scale, y: shY - 4 * scale * k };
+        rEl = { x: rSh.x - 16 * scale, y: shY + 12 * scale };
+        rWr = { x: rSh.x - 22 * scale, y: shY - 4 * scale * k };
         lKnee.y -= 10 * k; rKnee.y -= 10 * k;
         lFoot.y -= 14 * k; rFoot.y -= 14 * k;
-      }
-      ctx.strokeStyle = "#ffd32a"; ctx.lineWidth = 2.6;
-      for (const ax of [cx - 48, cx + 48]) {
+        ctx.strokeStyle = "#ffd32a"; ctx.lineWidth = 2.6;
+        for (const ax of [cx - 48, cx + 48]) {
+          ctx.beginPath();
+          ctx.moveTo(ax, floorY - 10); ctx.lineTo(ax, floorY - 44);
+          ctx.lineTo(ax - 6, floorY - 36);
+          ctx.moveTo(ax, floorY - 44); ctx.lineTo(ax + 6, floorY - 36);
+          ctx.stroke();
+        }
+      } else {
+        // Upper 1.2m Head-Lift Jump: arms stay relaxed, focus on head/chin sweeping down -> up!
+        ctx.strokeStyle = headPitchOffset < -5 ? "#18dcff" : "#ffd32a";
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.moveTo(ax, floorY - 10); ctx.lineTo(ax, floorY - 44);
-        ctx.lineTo(ax - 6, floorY - 36);
-        ctx.moveTo(ax, floorY - 44); ctx.lineTo(ax + 6, floorY - 36);
+        ctx.moveTo(cx + 30, headY + 12);
+        ctx.lineTo(cx + 30, headY - 22);
+        ctx.lineTo(cx + 24, headY - 14);
+        ctx.moveTo(cx + 30, headY - 22);
+        ctx.lineTo(cx + 36, headY - 14);
         ctx.stroke();
+        this._drawTargetRing(ctx, cx, headY - 10, accent, headPitchOffset < -5 ? 1 : 0.25);
       }
     }
 
@@ -385,8 +416,21 @@ export class MotionDemoPlayer {
     ctx.moveTo(rSh.x, shY); ctx.lineTo(lSh.x, shY); ctx.lineTo(lHip.x, hipY); ctx.lineTo(rHip.x, hipY);
     ctx.closePath(); ctx.fill(); ctx.stroke();
 
-    ctx.fillStyle = "#f5f7ff";
-    ctx.beginPath(); ctx.arc(cx, headY, 12 * scale, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = (this.action === "jump" && !isFull && headPitchOffset < -5) ? "#18dcff" : "#f5f7ff";
+    ctx.beginPath(); ctx.arc(cx, headY + headPitchOffset * 0.45, 12 * scale, 0, Math.PI * 2); ctx.fill();
+    // Draw eyes/nose line on face during head-lift jump so the down -> up head pitch is unmistakable!
+    if (this.action === "jump" && !isFull) {
+      const fy = headY + headPitchOffset * 0.95;
+      ctx.fillStyle = "#0b1224";
+      ctx.beginPath();
+      ctx.arc(cx - 4.5, fy - 1, 2.2, 0, Math.PI * 2);
+      ctx.arc(cx + 4.5, fy - 1, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ff6b6b";
+      ctx.beginPath();
+      ctx.arc(cx, fy + 2.5, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     const activeArmCol = k > 0.35 ? accent : "#e2e8f0";
     ctx.strokeStyle = (this.action === "jab" || this.action === "hadoken" || this.action === "guard" || this.action === "super") ? activeArmCol : "#cbd5f5";

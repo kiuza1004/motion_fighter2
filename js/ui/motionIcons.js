@@ -123,10 +123,14 @@ export const MOTION_ICONS = {
     `, "#a29bfe"),
 
     jump: wrapSvg(`
-      <line x1="10" y1="48" x2="54" y2="48" stroke="rgba(255,255,255,0.3)" stroke-dasharray="3 3"/>
-      <circle cx="32" cy="18" r="6" fill="#18dcff"/>
-      <path d="M32 25 V42 M20 33 L32 28 L44 33" stroke="#f5f7ff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M14 44 V26 M10 30 L14 26 L18 30 M50 44 V26 M46 30 L50 26 L54 30" stroke="#ffd32a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- 고개를 아래에서 위로 들기 (턱 치켜들기) -->
+      <line x1="8" y1="54" x2="56" y2="54" stroke="rgba(255,255,255,0.22)" stroke-dasharray="3 3"/>
+      <path d="M28 36 V53 M18 46 L28 39 L38 46" stroke="#cbd5f5" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="28" cy="24" r="10" fill="#18dcff" fill-opacity="0.22" stroke="#18dcff" stroke-width="2.6"/>
+      <circle cx="24" cy="20" r="1.8" fill="#ffffff"/>
+      <circle cx="32" cy="20" r="1.8" fill="#ffffff"/>
+      <circle cx="28" cy="22" r="2" fill="#ffd32a"/>
+      <path d="M47 40 V14 M41 20 L47 14 L53 20" stroke="#ffd32a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
     `, "#18dcff")
   },
 

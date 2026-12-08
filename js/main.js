@@ -6,16 +6,16 @@
  * - 2~4인 WebRTC P2P 멀티플레이 로비 및 30Hz 상태 동기화
  */
 
-import { CHARACTERS, getCharacterById } from "./config/characters.js?v=4.1.0";
-import { STAGES, getStageById } from "./config/stages.js?v=4.1.0";
-import { SoundEngine } from "./audio/soundEngine.js?v=4.1.0";
-import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=4.1.0";
-import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=4.1.0";
-import { BattleEngine } from "./engine/battleEngine.js?v=4.1.0";
-import { NetworkManager } from "./net/networkManager.js?v=4.1.0";
-import { getMotionIconSvg } from "./ui/motionIcons.js?v=4.1.0";
-import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=4.1.0";
-import { MatchRecorder } from "./media/matchRecorder.js?v=4.1.0";
+import { CHARACTERS, getCharacterById } from "./config/characters.js?v=4.1.1";
+import { STAGES, getStageById } from "./config/stages.js?v=4.1.1";
+import { SoundEngine } from "./audio/soundEngine.js?v=4.1.1";
+import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=4.1.1";
+import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=4.1.1";
+import { BattleEngine } from "./engine/battleEngine.js?v=4.1.1";
+import { NetworkManager } from "./net/networkManager.js?v=4.1.1";
+import { getMotionIconSvg } from "./ui/motionIcons.js?v=4.1.1";
+import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=4.1.1";
+import { MatchRecorder } from "./media/matchRecorder.js?v=4.1.1";
 
 const MODE_DESCRIPTIONS = {
   hybrid: "전면 카메라 모션 인식 + 하단 아케이드 버튼 동시 작동 (급박한 순간 비상 터치 지원)",
@@ -40,7 +40,7 @@ const PRESET_CHECKLIST_GUIDES = {
     guard: "양팔 가슴 앞에서 X자로 교차하기!",
     super: "양손 머리 위로 활짝 만세!",
     dodge: () => "초록 기준선에서 상체 좌/우 기울이기",
-    jump: "가볍게 폴짝 뛰거나 까치발 들기!"
+    jump: "고개를 아래에서 위로 들기 (턱 치켜들기)!"
   }
 };
 

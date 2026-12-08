@@ -5,9 +5,9 @@
  * - 6종 캐릭터별 고유 프레임 데이터, 리치, 투사체(부메랑/파이어볼/포효파/선풍각), 낙뢰 오프셋 반영
  */
 
-import { getCharacterById } from "../config/characters.js?v=4.1.0";
-import { drawStage } from "../render/stageRenderer.js?v=4.1.0";
-import { drawFighterCharacter, drawProjectile } from "../render/fighterRenderer.js?v=4.1.0";
+import { getCharacterById } from "../config/characters.js?v=4.1.1";
+import { drawStage } from "../render/stageRenderer.js?v=4.1.1";
+import { drawFighterCharacter, drawProjectile } from "../render/fighterRenderer.js?v=4.1.1";
 
 export const FLOOR_Y = 468;
 export const ARENA_H = 540;

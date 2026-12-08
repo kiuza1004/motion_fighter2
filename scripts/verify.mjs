@@ -148,6 +148,8 @@ function makePose(cx = 0.36, overrides = {}, jitter = 0) {
   const lm = Array.from({ length: 33 }, () => ({ x: cx, y: 0.5, z: 0, visibility: 0.95 }));
   // Standard relaxed standing human centered at cx (off-center 0.36 to prove baseline works!)
   lm[0]  = { x: cx + j(1),        y: 0.22 + j(2), z: 0,    visibility: 0.95 }; // nose
+  lm[7]  = { x: cx + 0.045 + j(15), y: 0.21 + j(16), z: 0, visibility: 0.90 }; // lEar
+  lm[8]  = { x: cx - 0.045 + j(17), y: 0.21 + j(18), z: 0, visibility: 0.90 }; // rEar
   lm[11] = { x: cx + 0.10 + j(3), y: 0.34 + j(4), z: 0,    visibility: 0.95 }; // lShoulder
   lm[12] = { x: cx - 0.10 + j(5), y: 0.34 + j(6), z: 0,    visibility: 0.95 }; // rShoulder
   lm[13] = { x: cx + 0.13 + j(7), y: 0.48 + j(8), z: 0,    visibility: 0.92 }; // lElbow (relaxed)
@@ -288,18 +290,41 @@ function makePose(cx = 0.36, overrides = {}, jitter = 0) {
   }
   assert.deepStrictEqual(dodgeFired, ["dodgeRight"], `[${preset}] Expected single dodgeRight, got: ${dodgeFired.join(",")}`);
 
-  // 5g. Easy Light Hop / Tiptoe Jump (just ~18% shoulderW vertical rise, 1-frame snappy!) -> MUST trigger jump ONCE!
+  // 5g-1. Looking down & returning to neutral -> MUST NOT falsely trigger jump!
   for (let i = 0; i < 8; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
-  const jumpFired = [];
+  const falseJump = [];
   for (let i = 0; i < 5; i++) {
     t += 55;
-    pose.evaluateLandmarks(makePose(0.36, {
-      0:  { y: 0.184 },
-      11: { y: 0.304 },
-      12: { y: 0.304 }
-    }), t, (a) => jumpFired.push(a));
+    pose.evaluateLandmarks(makePose(0.36, { 0: { y: 0.245 }, 7: { y: 0.205 }, 8: { y: 0.205 } }), t, (a) => falseJump.push(a));
   }
-  assert.deepStrictEqual(jumpFired, ["jump"], `[${preset}] Expected single light-hop jump, got: ${jumpFired.join(",")}`);
+  for (let i = 0; i < 6; i++) {
+    t += 55;
+    pose.evaluateLandmarks(makePose(0.36), t, (a) => falseJump.push(a));
+  }
+  assert.strictEqual(falseJump.length, 0, `[${preset}] Looking down & returning to neutral triggered false jump: ${falseJump.join(",")}`);
+
+  // 5g-2. Down-to-Up Head Lift (고개를 아래에서 위로 들기!) -> MUST trigger jump ONCE!
+  const sweepJump = [];
+  for (let i = 0; i < 4; i++) {
+    t += 55;
+    // Dip head slightly down
+    pose.evaluateLandmarks(makePose(0.36, { 0: { y: 0.236 }, 7: { y: 0.206 }, 8: { y: 0.206 } }), t, (a) => sweepJump.push(a));
+  }
+  for (let i = 0; i < 5; i++) {
+    t += 55;
+    // Sweep head up past neutral (nose up, ears slightly down)
+    pose.evaluateLandmarks(makePose(0.36, { 0: { y: 0.206 }, 7: { y: 0.215 }, 8: { y: 0.215 } }), t, (a) => sweepJump.push(a));
+  }
+  assert.deepStrictEqual(sweepJump, ["jump"], `[${preset}] Expected single down-to-up head-lift jump, got: ${sweepJump.join(",")}`);
+
+  // 5g-3. Direct Chin-Up Head Lift (턱을 바로 위로 들기!) -> MUST trigger jump ONCE!
+  for (let i = 0; i < 10; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
+  const chinJump = [];
+  for (let i = 0; i < 5; i++) {
+    t += 55;
+    pose.evaluateLandmarks(makePose(0.36, { 0: { y: 0.198 }, 7: { y: 0.218 }, 8: { y: 0.218 } }), t, (a) => chinJump.push(a));
+  }
+  assert.deepStrictEqual(chinJump, ["jump"], `[${preset}] Expected single direct chin-up jump, got: ${chinJump.join(",")}`);
 }
 console.log("   OK (0 false positives during stillness/resting/background, all 7 effortless 1.2m poses verified!)");
 
