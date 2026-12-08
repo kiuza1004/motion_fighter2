@@ -4,8 +4,8 @@
  * - 폴백: 모듈 워커 미지원 구형 브라우저에서는 메인 스레드 시분할 추론으로 자동 전환
  */
 
-import { HandVisionProcessor } from "./handVision.js?v=4.1.1";
-import { PoseVisionProcessor } from "./poseVision.js?v=4.1.1";
+import { HandVisionProcessor } from "./handVision.js?v=4.1.2";
+import { PoseVisionProcessor } from "./poseVision.js?v=4.1.2";
 
 const TASKS_VISION_CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const TASKS_VISION_WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
@@ -102,6 +102,7 @@ export class VisionManager {
     if (safePreset === "upper") {
       this.poseProcessor.setPreset("upper");
     }
+    this.lastVideoTime = -1;
     this.resetStability();
     if (this.useWorker && this.worker) {
       this.worker.postMessage({ type: "config", preset: safePreset, reset: true });
@@ -119,7 +120,7 @@ export class VisionManager {
     }
 
     try {
-      const w = new Worker(new URL("./vision.worker.js?v=4.1.1", import.meta.url), { type: "module" });
+      const w = new Worker(new URL("./vision.worker.js?v=4.1.2", import.meta.url), { type: "module" });
       w.onmessage = (e) => this._handleWorkerMessage(e.data);
       w.onerror = (err) => {
         console.warn("Vision Web Worker error, falling back to main thread:", err);
@@ -401,7 +402,7 @@ export class VisionManager {
     this.lastVideoTime = video.currentTime;
 
     const t0 = performance.now();
-    const result = proc.processFrame(video, nowMs, this.onConfirmedAction);
+    const result = proc.processFrame(video, Math.round(nowMs), this.onConfirmedAction);
     const inferCost = performance.now() - t0;
     this.lastAiMs = inferCost;
 

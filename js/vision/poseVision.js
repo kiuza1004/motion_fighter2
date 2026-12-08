@@ -1,17 +1,20 @@
 /**
- * 스탠드 상반신(1.2m) 초고인식·저피로 모션캡처 엔진 (MediaPipe PoseLandmarker) — v4.1.1
+ * 스탠드 상반신(1.2m) 초고인식·저피로 모션캡처 엔진 (MediaPipe PoseLandmarker) — v4.1.2
  *
  * [인식률 극대화 + 피로도 최소화 — 7종 완전 분리 체계]
- *  1. 약공격 (jab)     : 왼손(왼쪽 팔)만 어깨 위로 가볍게 들기 (오른손은 아래)
- *  2. 강공격 (kick)    : 오른손(오른쪽 팔)만 어깨 위로 가볍게 들기 (왼손은 아래)
- *  3. 특수기 (hadoken) : 양손을 가슴·턱 앞으로 가까이 모으기 (장풍/합장 자세)
+ *  1. 약공격 (jab)     : 왼손(초록 점)만 어깨 위로 가볍게 들기 (반대손이 가슴/배에 있어도 OK!)
+ *  2. 강공격 (kick)    : 오른손(주황 점)만 어깨 위로 가볍게 들기 (반대손이 가슴/배에 있어도 OK!)
+ *  3. 특수기 (hadoken) : 양손을 가슴·턱 앞으로 모으기 (장풍 자세)
  *  4. 가드 (guard)     : 양팔을 가슴 앞에서 X자로 교차하기
- *  5. 필살기 (super)   : 양손을 머리 위로 만세! (양손 간격 벌림)
+ *  5. 필살기 (super)   : 양손을 머리 위로 만세! (손목이 화면 상단 밖으로 살짝 나가도 인식!)
  *  6. 회피 (dodge)     : 영점 기준선에서 상체 좌·우 기울이기(스웨이)
- *  7. 점프 (jump)      : 고개를 아래에서 위로 들기 (턱 치켜들기 — 몸을 띄우지 않아 피로 0!)
+ *  7. 점프 (jump)      : 고개를 아래에서 위로 들기 (턱 치켜들기 — 실측 PoseLandmarker 감도 최적화!)
  *
- * - 배경/사물 차단(코·양어깨 가시성 >= 0.62 + 인체 비율 검증) 유지
- * - 정지·휴식(팔 내림/책상 위)·고개 숙였다 정면 복귀 오감지 0건 유지
+ * [v4.1.2 치명적 인식 누락 수정]
+ *  - 세로 스마트폰·노트북 근거리(shoulderW 최대 0.88)에서 사람 미감지로 차단되던 버그 수정
+ *  - 손을 높이 들었을 때 y < 0.005(화면 상단 근접)로 무효 처리되어 '손 내림'으로 오판되던 버그 수정
+ *  - 반대쪽 손이 가슴·배 높이에 있어도 한 손 들기(약/강)가 즉시 발동·래치 복귀되도록 개선
+ *  - PoseLandmarker detectForVideo 단조 증가 정수 타임스탬프 보장 + GPU 런타임 오류 시 CPU 자동 복구
  */
 
 const POSE_CONNECTIONS_UPPER = [
@@ -29,8 +32,8 @@ const POSE_ACTION_KR = {
   None: "🟢 대기 중 (중립 안정)"
 };
 
-const CORE_VIS = 0.62;
-const LIMB_VIS = 0.45; // Responsive wrist detection even during quick arm raises
+const CORE_VIS = 0.55;
+const LIMB_VIS = 0.34; // Fast wrist/elbow tracking even during brisk arm raises
 
 function isPointValid(pt, minVis = LIMB_VIS, edgeMargin = 0.005) {
   if (!pt) return false;
@@ -38,24 +41,38 @@ function isPointValid(pt, minVis = LIMB_VIS, edgeMargin = 0.005) {
   return vis >= minVis && pt.x >= edgeMargin && pt.x <= (1 - edgeMargin) && pt.y >= edgeMargin && pt.y <= (1 - edgeMargin);
 }
 
+// Wrists raised near/above top of camera frame often yield y in [-0.18, 0.01] with high visibility!
+function isArmPointTracked(pt, minVis = LIMB_VIS) {
+  if (!pt) return false;
+  const vis = pt.visibility ?? 1;
+  return vis >= minVis && pt.x >= -0.12 && pt.x <= 1.12 && pt.y >= -0.20 && pt.y <= 1.05;
+}
+
 export class PoseVisionProcessor {
   constructor() {
     this.poseLandmarker = null;
     this.initialized = false;
     this.preset = "upper"; // Upper-body 1.2m focus
+    this._visionFileset = null;
+    this._tasksModule = null;
+    this._delegate = "GPU";
+    this._lastTs = 0;
+    this._consecutiveErrors = 0;
+    this._switchingToCpu = false;
 
     this.landmarks = null;
     this.rawLandmarks = null;
     this.personDetected = false;
     this.distanceOk = false;
     this.distanceHint = "1.2m 거리에 상반신이 보이게 서세요";
+    this.rejectReason = "";
 
     this.baseline = null;
     this.calibSamples = [];
-    this.CALIB_FRAMES_NEEDED = 10;
+    this.CALIB_FRAMES_NEEDED = 8; // ~0.45s snappy calibration
 
-    this.swayThreshold = 0.12;
-    this.headLiftRatio = 0.085; // Comfortable chin-up / down-to-up head lift (normalized to shoulderW)
+    this.swayThreshold = 0.115;
+    this.headLiftRatio = 0.056; // Tuned for real PoseLandmarker nose/ear vertical pitch!
 
     this.lastCenterOffset = 0;
     this.lastHeadLift = 0;
@@ -65,6 +82,8 @@ export class PoseVisionProcessor {
 
   async init(visionFileset, tasksModule) {
     if (this.initialized) return true;
+    this._visionFileset = visionFileset;
+    this._tasksModule = tasksModule;
     const { PoseLandmarker } = tasksModule;
 
     const loadPose = (delegate) => PoseLandmarker.createFromOptions(visionFileset, {
@@ -74,19 +93,51 @@ export class PoseVisionProcessor {
       },
       runningMode: "VIDEO",
       numPoses: 1,
-      minPoseDetectionConfidence: 0.62,
-      minPosePresenceConfidence: 0.62,
-      minTrackingConfidence: 0.62
+      minPoseDetectionConfidence: 0.55,
+      minPosePresenceConfidence: 0.55,
+      minTrackingConfidence: 0.55
     });
 
     try {
       this.poseLandmarker = await loadPose("GPU");
+      this._delegate = "GPU";
     } catch {
       this.poseLandmarker = await loadPose("CPU");
+      this._delegate = "CPU";
     }
 
+    this._lastTs = 0;
+    this._consecutiveErrors = 0;
     this.initialized = true;
     return true;
+  }
+
+  async _recoverWithCpuDelegate() {
+    if (this._switchingToCpu || this._delegate === "CPU" || !this._visionFileset || !this._tasksModule) return;
+    this._switchingToCpu = true;
+    try {
+      const { PoseLandmarker } = this._tasksModule;
+      const old = this.poseLandmarker;
+      this.poseLandmarker = await PoseLandmarker.createFromOptions(this._visionFileset, {
+        baseOptions: {
+          modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+          delegate: "CPU"
+        },
+        runningMode: "VIDEO",
+        numPoses: 1,
+        minPoseDetectionConfidence: 0.55,
+        minPosePresenceConfidence: 0.55,
+        minTrackingConfidence: 0.55
+      });
+      this._delegate = "CPU";
+      this._consecutiveErrors = 0;
+      try { old?.close?.(); } catch {}
+      console.warn("PoseLandmarker switched to CPU delegate after GPU runtime error.");
+    } catch (err) {
+      console.warn("PoseLandmarker CPU fallback failed:", err);
+    } finally {
+      this._switchingToCpu = false;
+    }
   }
 
   setPreset() {
@@ -107,8 +158,8 @@ export class PoseVisionProcessor {
   setSensitivityFromDegrees(deg) {
     // Slider 10 (sensitive) .. 25 (strict)
     const t = Math.max(0, Math.min(1, (deg - 10) / 15));
-    this.swayThreshold = 0.085 + t * 0.105; // 8.5% .. 19% body sway
-    this.headLiftRatio = 0.068 + t * 0.052; // 6.8% .. 12% shoulderW head-lift pitch
+    this.swayThreshold = 0.080 + t * 0.105; // 8.0% .. 18.5% body sway
+    this.headLiftRatio = 0.042 + t * 0.042; // 4.2% .. 8.4% shoulderW head-lift pitch
   }
 
   resetStability() {
@@ -136,11 +187,15 @@ export class PoseVisionProcessor {
   }
 
   _isValidHumanSubject(lm) {
-    if (!lm || lm.length < 25) return false;
+    if (!lm || lm.length < 25) {
+      this.rejectReason = "상반신이 화면에 보이게 서주세요";
+      return false;
+    }
     const nose = lm[0];
     const ls = lm[11];
     const rs = lm[12];
-    if (!isPointValid(nose, 0.58, 0.02) || !isPointValid(ls, CORE_VIS, 0.02) || !isPointValid(rs, CORE_VIS, 0.02)) {
+    if (!isPointValid(nose, 0.52, 0.0) || !isPointValid(ls, CORE_VIS, -0.04) || !isPointValid(rs, CORE_VIS, -0.04)) {
+      this.rejectReason = "얼굴과 양어깨가 카메라에 보이게 해주세요";
       return false;
     }
 
@@ -148,10 +203,27 @@ export class PoseVisionProcessor {
     const shoulderMidY = (ls.y + rs.y) * 0.5;
     const shoulderW = Math.hypot(ls.x - rs.x, ls.y - rs.y);
 
-    if (shoulderMidX < 0.10 || shoulderMidX > 0.90) return false;
-    if (shoulderW < 0.09 || shoulderW > 0.68) return false;
-    if (nose.y >= shoulderMidY - 0.008) return false;
-    if (Math.abs(ls.x - rs.x) < 0.065) return false;
+    if (shoulderMidX < 0.08 || shoulderMidX > 0.92) {
+      this.rejectReason = "화면 중앙으로 조금 이동하세요";
+      return false;
+    }
+    if (shoulderW < 0.08) {
+      this.rejectReason = "너무 멀어요 — 조금 가까이 오세요";
+      return false;
+    }
+    if (shoulderW > 0.88) {
+      this.rejectReason = "너무 가까워요 — 한 걸음 뒤로 물러나세요";
+      return false;
+    }
+    if (nose.y >= shoulderMidY - 0.005) {
+      this.rejectReason = "정면을 바라보고 서주세요";
+      return false;
+    }
+    if (Math.abs(ls.x - rs.x) < 0.055) {
+      this.rejectReason = "어깨가 정면을 향하게 서주세요";
+      return false;
+    }
+    this.rejectReason = "";
     return true;
   }
 
@@ -160,7 +232,7 @@ export class PoseVisionProcessor {
       this.landmarks = raw.map(p => ({ x: p.x, y: p.y, z: p.z ?? 0, visibility: p.visibility ?? 1 }));
       return this.landmarks;
     }
-    const alpha = 0.62; // Snappy response with light jitter filtering
+    const alpha = 0.65; // Snappy response with light jitter filtering
     for (let i = 0; i < raw.length; i++) {
       const prev = this.landmarks[i];
       const cur = raw[i];
@@ -173,13 +245,22 @@ export class PoseVisionProcessor {
   }
 
   processFrame(video, nowMs, onConfirmedAction) {
-    if (!this.initialized) return null;
+    if (!this.initialized || !this.poseLandmarker) return null;
     let raw = null;
+    const ts = Math.max(this._lastTs + 1, Math.round(nowMs));
+    this._lastTs = ts;
     try {
-      const res = this.poseLandmarker.detectForVideo(video, nowMs);
+      const res = this.poseLandmarker.detectForVideo(video, ts);
+      this._consecutiveErrors = 0;
       if (res?.landmarks?.[0]) raw = res.landmarks[0];
-    } catch { /* transient frame skip */ }
-    return this.evaluateLandmarks(raw, nowMs, onConfirmedAction);
+    } catch (err) {
+      this._consecutiveErrors++;
+      if (this._consecutiveErrors === 3) {
+        console.warn("PoseLandmarker detectForVideo error, attempting CPU fallback:", err);
+        this._recoverWithCpuDelegate();
+      }
+    }
+    return this.evaluateLandmarks(raw, ts, onConfirmedAction);
   }
 
   evaluateLandmarks(raw, nowMs, onConfirmedAction) {
@@ -195,11 +276,12 @@ export class PoseVisionProcessor {
       this.swayStreakDir = 0;
       this.swayStreakCount = 0;
       this.jumpStreakCount = 0;
-      this.distanceHint = "사람 미감지 (배경 차단 중)";
+      this.headLiftActive = false;
+      this.distanceHint = this.rejectReason || "사람 미감지 (배경 차단 중)";
       return {
         mode: "upper",
-        label: "⚪ 사람 미감지 (배경 차단)",
-        subLabel: "1.2m 거리 중앙에 상반신을 비춰주세요",
+        label: "⚪ 사람 미감지",
+        subLabel: this.distanceHint,
         score: 0,
         tiltAngle: 0,
         meterValue: 0,
@@ -216,21 +298,22 @@ export class PoseVisionProcessor {
     const nose = lm[0];
     const le = lm[7], re = lm[8];
     const ls = lm[11], rs = lm[12];
+    const lElbow = lm[13], rElbow = lm[14];
     const lw = lm[15], rw = lm[16];
     const lh = lm[23], rh = lm[24];
 
     const shoulderMidX = (ls.x + rs.x) * 0.5;
     const shoulderMidY = (ls.y + rs.y) * 0.5;
-    const shoulderW = Math.max(0.09, Math.hypot(ls.x - rs.x, ls.y - rs.y));
+    const shoulderW = Math.max(0.08, Math.hypot(ls.x - rs.x, ls.y - rs.y));
     const shoulderSign = Math.sign(ls.x - rs.x) || 1;
-    const hipsValid = isPointValid(lh, 0.5) && isPointValid(rh, 0.5);
+    const hipsValid = isPointValid(lh, 0.45, -0.05) && isPointValid(rh, 0.45, -0.05);
     const hipMidY = hipsValid ? (lh.y + rh.y) * 0.5 : (shoulderMidY + shoulderW * 1.45);
-    const earsValid = isPointValid(le, 0.45) && isPointValid(re, 0.45);
+    const earsValid = isPointValid(le, 0.42, -0.02) && isPointValid(re, 0.42, -0.02);
     const earMidY = earsValid ? (le.y + re.y) * 0.5 : null;
     const neckLen = shoulderMidY - nose.y;
     const earToNose = earsValid ? (earMidY - nose.y) : null;
 
-    // 1. Fast Auto-Calibration (first 10 stable frames ~0.55s -> ZERO false triggers!)
+    // 1. Fast Auto-Calibration (first 8 stable frames ~0.45s -> ZERO false triggers!)
     if (!this.baseline) {
       this.calibSamples.push({
         centerX: shoulderMidX,
@@ -250,7 +333,7 @@ export class PoseVisionProcessor {
           shoulderMidY: avg(this.calibSamples.map(s => s.shoulderMidY)),
           noseY: avg(this.calibSamples.map(s => s.noseY)),
           neckLen: avg(this.calibSamples.map(s => s.neckLen)),
-          earToNose: earSamples.length >= 4 ? avg(earSamples) : null
+          earToNose: earSamples.length >= 3 ? avg(earSamples) : null
         };
       }
 
@@ -258,7 +341,7 @@ export class PoseVisionProcessor {
       return {
         mode: "upper",
         label: `🟡 중립 영점 측정 중 (${prog}%)`,
-        subLabel: "잠시 팔 내리고 정면을 봐주세요",
+        subLabel: "잠시 정면을 보고 편하게 서주세요",
         score: 0.5,
         tiltAngle: 0,
         meterValue: 0,
@@ -269,71 +352,73 @@ export class PoseVisionProcessor {
       };
     }
 
-    // 2. Distance Framing Check (Generous 1.0m ~ 1.8m zone)
-    if (shoulderW < 0.13) {
+    // 2. Distance Framing Hint (Informational only — NEVER blocks actions!)
+    if (shoulderW < 0.12) {
       this.distanceOk = false;
       this.distanceHint = "조금 더 가까이 오세요 (권장 1.2m)";
-    } else if (shoulderW > 0.55) {
+    } else if (shoulderW > 0.72) {
       this.distanceOk = false;
-      this.distanceHint = "조금 뒤로 물러나세요 (권장 1.2m)";
+      this.distanceHint = "조금 뒤로 물러나면 더 잘 인식돼요";
     } else {
       this.distanceOk = true;
       this.distanceHint = "상반신 1.2m 양호 ✓";
     }
 
-    // 3. Effortless, Crystal-Clear 2D Wrist Zone Classification
-    const lOk = isPointValid(lw, LIMB_VIS);
-    const rOk = isPointValid(rw, LIMB_VIS);
+    // 3. Effortless, Top-Edge-Safe 2D Wrist/Arm Zone Classification
+    const lOk = isArmPointTracked(lw, LIMB_VIS);
+    const rOk = isArmPointTracked(rw, LIMB_VIS);
     const bothOk = lOk && rOk;
+    const lElbowHigh = isArmPointTracked(lElbow, LIMB_VIS) && lElbow.y <= shoulderMidY + shoulderW * 0.04;
+    const rElbowHigh = isArmPointTracked(rElbow, LIMB_VIS) && rElbow.y <= shoulderMidY + shoulderW * 0.04;
 
-    // Raised above shoulder/upper-chest line (easy, comfortable height!)
-    const lUp = lOk && lw.y <= shoulderMidY + shoulderW * 0.12;
-    const rUp = rOk && rw.y <= shoulderMidY + shoulderW * 0.12;
+    // Raised above shoulder/upper-chest line (works even if wrist goes slightly above top edge!)
+    const lUp = (lOk && lw.y <= shoulderMidY + shoulderW * 0.14) || (!lOk && lElbowHigh);
+    const rUp = (rOk && rw.y <= shoulderMidY + shoulderW * 0.14) || (!rOk && rElbowHigh);
 
-    // Clearly resting/down below upper chest
-    const lDown = !lOk || lw.y >= shoulderMidY + shoulderW * 0.30;
-    const rDown = !rOk || rw.y >= shoulderMidY + shoulderW * 0.30;
+    // Relaxed / below trigger zone (no longer forces hand all the way down to thigh!)
+    const lNotUp = !lUp && (!lOk || lw.y >= shoulderMidY + shoulderW * 0.18);
+    const rNotUp = !rUp && (!rOk || rw.y >= shoulderMidY + shoulderW * 0.18);
 
-    // High overhead (for Super Manse)
-    const lAboveHead = lOk && lw.y < nose.y - shoulderW * 0.18;
-    const rAboveHead = rOk && rw.y < nose.y - shoulderW * 0.18;
+    // Overhead (for Super Manse — works cleanly even if wrists approach/pass top frame border!)
+    const lAboveHead = (lOk && lw.y < nose.y - shoulderW * 0.06) || (!lOk && lElbowHigh && lElbow.y < shoulderMidY - shoulderW * 0.08);
+    const rAboveHead = (rOk && rw.y < nose.y - shoulderW * 0.06) || (!rOk && rElbowHigh && rElbow.y < shoulderMidY - shoulderW * 0.08);
 
     const wristDist = bothOk ? Math.hypot(lw.x - rw.x, lw.y - rw.y) : 999;
 
     // X-Cross Guard: wrists clearly crossed past each other horizontally in front of chest!
-    const wristsCrossedX = bothOk && ((lw.x - rw.x) * shoulderSign < -shoulderW * 0.10);
+    const wristsCrossedX = bothOk && ((lw.x - rw.x) * shoulderSign < -shoulderW * 0.12);
     const wristsInChestBand = bothOk &&
-      lw.y >= nose.y - shoulderW * 0.12 && lw.y <= hipMidY - shoulderW * 0.08 &&
-      rw.y >= nose.y - shoulderW * 0.12 && rw.y <= hipMidY - shoulderW * 0.08;
+      lw.y >= nose.y - shoulderW * 0.14 && lw.y <= hipMidY - shoulderW * 0.04 &&
+      rw.y >= nose.y - shoulderW * 0.14 && rw.y <= hipMidY - shoulderW * 0.04;
 
     // 4. 5 Mutually-Exclusive Upper-Body Arm Poses (Zero Overlap!)
     let detected = "None";
 
     // 4a. SUPER — 양손 머리 위로 만세! (두 손 모두 코보다 위 + 손목 벌어짐)
-    const isSuperPose = bothOk && lAboveHead && rAboveHead && wristDist > shoulderW * 0.48;
-    if (!isSuperPose && (!lOk || lw.y > nose.y) && (!rOk || rw.y > nose.y)) {
+    const isSuperPose = lAboveHead && rAboveHead && (!bothOk || wristDist > shoulderW * 0.42);
+    if (!isSuperPose && (!lOk || lw.y > nose.y + shoulderW * 0.05) && (!rOk || rw.y > nose.y + shoulderW * 0.05)) {
       this.latches.super = true;
     }
 
     // 4b. GUARD — 양팔 가슴 앞 X자 교차
     const isGuardPose = wristsCrossedX && wristsInChestBand;
 
-    // 4c. HADOKEN — 양손 가슴/턱 앞 모으기 (장풍 합장 자세 — 책상 휴식 자세 배제, X교차 배제!)
+    // 4c. HADOKEN — 양손 가슴/턱 앞 모으기 (장풍 합장 자세 — 책상 위 휴식 y > shoulderMidY+0.48*W 배제, X교차 배제!)
     const wristsInHadokenY = bothOk &&
-      lw.y >= nose.y - shoulderW * 0.08 && lw.y <= shoulderMidY + shoulderW * 0.40 &&
-      rw.y >= nose.y - shoulderW * 0.08 && rw.y <= shoulderMidY + shoulderW * 0.40;
-    const isHadokenPose = bothOk && !wristsCrossedX && wristDist <= shoulderW * 0.46 && wristsInHadokenY;
-    if (!isHadokenPose && (wristDist > shoulderW * 0.62 || (lDown && rDown))) {
+      lw.y >= nose.y - shoulderW * 0.12 && lw.y <= shoulderMidY + shoulderW * 0.48 &&
+      rw.y >= nose.y - shoulderW * 0.12 && rw.y <= shoulderMidY + shoulderW * 0.48;
+    const isHadokenPose = bothOk && !wristsCrossedX && wristDist <= shoulderW * 0.58 && wristsInHadokenY;
+    if (!isHadokenPose && (wristDist > shoulderW * 0.68 || (lNotUp && rNotUp))) {
       this.latches.hadoken = true;
     }
 
-    // 4d. JAB — 왼손(왼쪽 팔)만 가볍게 들기! (오른손은 아래 -> 99% 즉시 인식!)
-    const isJabPose = !wristsCrossedX && lUp && rDown;
-    if (lDown) this.latches.jab = true;
+    // 4d. JAB — 왼손(초록)만 어깨 위로 가볍게 들기! (반대손이 가슴/배에 편하게 있어도 즉시 발동!)
+    const isJabPose = !wristsCrossedX && lUp && (rNotUp || (rOk && lOk && rw.y - lw.y >= shoulderW * 0.22));
+    if (lNotUp) this.latches.jab = true;
 
-    // 4e. KICK — 오른손(오른쪽 팔)만 가볍게 들기! (왼손은 아래 -> 99% 즉시 인식!)
-    const isKickPose = !wristsCrossedX && rUp && lDown;
-    if (rDown) this.latches.kick = true;
+    // 4e. KICK — 오른손(주황)만 어깨 위로 가볍게 들기! (반대손이 가슴/배에 편하게 있어도 즉시 발동!)
+    const isKickPose = !wristsCrossedX && rUp && (lNotUp || (lOk && rOk && lw.y - rw.y >= shoulderW * 0.22));
+    if (rNotUp) this.latches.kick = true;
 
     // Priority Resolution
     if (isSuperPose) detected = "super";
@@ -361,7 +446,7 @@ export class PoseVisionProcessor {
       this.confirmedAction = detected;
       if (detected === "guard") {
         onConfirmedAction?.("guard", { continuous: true });
-      } else if (this.latches[detected] && (nowMs - this.lastActionTime > 260)) {
+      } else if (this.latches[detected] && (nowMs - this.lastActionTime > 240)) {
         this.latches[detected] = false;
         this.lastActionTime = nowMs;
         onConfirmedAction?.(detected, { continuous: false });
@@ -391,15 +476,13 @@ export class PoseVisionProcessor {
       this.swayStreakCount = swayDir === 0 ? 0 : 1;
     }
 
-    if (this.swayStreakCount >= 2 && this.latches.dodge && (nowMs - this.lastSwayTime > 420)) {
+    if (this.swayStreakCount >= 2 && this.latches.dodge && (nowMs - this.lastSwayTime > 400)) {
       this.latches.dodge = false;
       this.lastSwayTime = nowMs;
       onConfirmedAction?.(swayDir < 0 ? "dodgeLeft" : "dodgeRight", { offset: this.lastCenterOffset });
     }
 
     // 6. Head-Lift Jump: 고개를 아래에서 위로 들기 (턱 치켜들기 — Down->Up Sweep OR Direct Chin-Up!)
-    //    - earToNose pitch increases sharply when tilting chin up (nose rises & ears dip)
-    //    - neckLen (shoulderMidY - nose.y) also rises even if ears are occluded, and NEVER triggers on shoulder shrugs
     const neckLift = neckLen - this.baseline.neckLen;
     if (earsValid && this.baseline.earToNose === null) {
       this.baseline.earToNose = earToNose;
@@ -408,13 +491,13 @@ export class PoseVisionProcessor {
       ? (earToNose - this.baseline.earToNose)
       : null;
     const headLift = pitchLift !== null
-      ? (pitchLift * 0.62 + neckLift * 0.38)
+      ? (pitchLift * 0.58 + neckLift * 0.42)
       : neckLift;
     this.lastHeadLift = headLift;
 
-    // Track recent 750ms head-lift window to reward natural "아래에서 위로 휙 들기 (Down -> Up)" motion!
+    // Track recent 800ms head-lift window to reward natural "아래에서 위로 휙 들기 (Down -> Up)" motion!
     this.headLiftHistory.push({ t: nowMs, v: headLift });
-    const winCutoff = nowMs - 750;
+    const winCutoff = nowMs - 800;
     while (this.headLiftHistory.length > 0 && this.headLiftHistory[0].t < winCutoff) {
       this.headLiftHistory.shift();
     }
@@ -428,9 +511,9 @@ export class PoseVisionProcessor {
     const isDirectChinUp = headLift >= liftThresh;
     // Pattern B: Down-to-Up sweep (dipped slightly down, then lifted clearly ABOVE neutral!)
     const isDownToUpSweep =
-      recentMinLift <= -liftThresh * 0.45 &&
-      headLift >= liftThresh * 0.48 &&
-      (headLift - recentMinLift) >= liftThresh * 1.15;
+      recentMinLift <= -liftThresh * 0.42 &&
+      headLift >= liftThresh * 0.46 &&
+      (headLift - recentMinLift) >= liftThresh * 1.08;
 
     const isHeadJumping = isDirectChinUp || isDownToUpSweep;
     this.headLiftActive = isHeadJumping;
@@ -453,7 +536,7 @@ export class PoseVisionProcessor {
 
     let finalLabel = POSE_ACTION_KR[detected] || "🟢 대기 중 (중립 안정)";
     // Snappy 1-frame trigger on confirmed chin-up / down-to-up sweep!
-    if (this.jumpStreakCount >= 1 && this.latches.jump && (nowMs - this.lastJumpTime > 420)) {
+    if (this.jumpStreakCount >= 1 && this.latches.jump && (nowMs - this.lastJumpTime > 400)) {
       this.latches.jump = false;
       this.lastJumpTime = nowMs;
       this.headLiftHistory.length = 0;
@@ -483,11 +566,11 @@ export class PoseVisionProcessor {
     const my = (ny) => ny * h;
 
     ctx.save();
-    const padX = w * 0.06;
-    const padTop = h * 0.06;
-    const padBot = h * 0.08;
+    const padX = w * 0.05;
+    const padTop = h * 0.05;
+    const padBot = h * 0.06;
 
-    ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+    ctx.fillStyle = "rgba(0, 0, 0, 0.24)";
     ctx.fillRect(0, 0, padX, h);
     ctx.fillRect(w - padX, 0, padX, h);
 
@@ -505,10 +588,10 @@ export class PoseVisionProcessor {
     if (this.baseline) {
       const baseScreenX = mx(this.baseline.centerX);
       const threshPx = this.swayThreshold * w;
-      const shoulderLineY = my(this.baseline.shoulderMidY + this.baseline.shoulderW * 0.12);
+      const shoulderLineY = my(this.baseline.shoulderMidY + this.baseline.shoulderW * 0.14);
 
       // Shoulder trigger height guide line (raise Left or Right hand above this line!)
-      ctx.strokeStyle = "rgba(0, 210, 211, 0.35)";
+      ctx.strokeStyle = "rgba(0, 210, 211, 0.42)";
       ctx.setLineDash([4, 4]);
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -542,7 +625,7 @@ export class PoseVisionProcessor {
     ctx.lineWidth = 3;
     for (const [a, b] of POSE_CONNECTIONS_UPPER) {
       const pa = lm[a], pb = lm[b];
-      if (!isPointValid(pa, 0.42) || !isPointValid(pb, 0.42)) continue;
+      if (!isArmPointTracked(pa, 0.34) || !isArmPointTracked(pb, 0.34)) continue;
       ctx.beginPath();
       ctx.moveTo(mx(pa.x), my(pa.y));
       ctx.lineTo(mx(pb.x), my(pb.y));
@@ -551,7 +634,7 @@ export class PoseVisionProcessor {
 
     for (const idx of [0, 11, 12, 13, 14, 15, 16, 23, 24]) {
       const pt = lm[idx];
-      if (!isPointValid(pt, 0.42)) continue;
+      if (!isArmPointTracked(pt, 0.34)) continue;
       ctx.fillStyle = idx === 15 ? "#2ed573"
         : idx === 16 ? "#ffa502"
         : (idx === 0 && this.headLiftActive) ? "#18dcff"
@@ -560,7 +643,7 @@ export class PoseVisionProcessor {
       ctx.arc(mx(pt.x), my(pt.y), (idx === 15 || idx === 16) ? 5.5 : (idx === 0 && this.headLiftActive ? 5.5 : 3.5), 0, Math.PI * 2);
       ctx.fill();
     }
-    if (this.headLiftActive && isPointValid(lm[0], 0.42)) {
+    if (this.headLiftActive && isArmPointTracked(lm[0], 0.34)) {
       const nx = mx(lm[0].x);
       const ny = my(lm[0].y);
       ctx.strokeStyle = "#18dcff";

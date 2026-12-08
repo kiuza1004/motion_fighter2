@@ -317,14 +317,57 @@ function makePose(cx = 0.36, overrides = {}, jitter = 0) {
   }
   assert.deepStrictEqual(sweepJump, ["jump"], `[${preset}] Expected single down-to-up head-lift jump, got: ${sweepJump.join(",")}`);
 
-  // 5g-3. Direct Chin-Up Head Lift (턱을 바로 위로 들기!) -> MUST trigger jump ONCE!
+  // 5g-3. Direct Chin-Up Head Lift (턱을 바로 위로 들기 — realistic subtle PoseLandmarker pitch!) -> MUST trigger jump ONCE!
   for (let i = 0; i < 10; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
   const chinJump = [];
   for (let i = 0; i < 5; i++) {
     t += 55;
-    pose.evaluateLandmarks(makePose(0.36, { 0: { y: 0.198 }, 7: { y: 0.218 }, 8: { y: 0.218 } }), t, (a) => chinJump.push(a));
+    pose.evaluateLandmarks(makePose(0.36, { 0: { y: 0.207 }, 7: { y: 0.214 }, 8: { y: 0.214 } }), t, (a) => chinJump.push(a));
   }
   assert.deepStrictEqual(chinJump, ["jump"], `[${preset}] Expected single direct chin-up jump, got: ${chinJump.join(",")}`);
+
+  // 5h. Real-world edge cases:
+  //   (1) Opposite hand resting comfortably at chest height (not rigidly at waist) -> Left hand raise STILL fires jab!
+  for (let i = 0; i < 8; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
+  const relaxedJab = [];
+  for (let i = 0; i < 5; i++) {
+    t += 55;
+    pose.evaluateLandmarks(makePose(0.36, {
+      15: { x: 0.48, y: 0.26 },
+      16: { x: 0.24, y: 0.39 } // Right hand resting at chest level (shoulderMidY + 0.25*W)
+    }), t, (a) => relaxedJab.push(a));
+  }
+  assert.deepStrictEqual(relaxedJab, ["jab"], `[${preset}] Left-hand jab must still work when right hand rests at chest height, got: ${relaxedJab.join(",")}`);
+
+  //   (2) Wrists raised slightly above top camera edge (y = -0.04) -> Super Manse STILL fires!
+  for (let i = 0; i < 8; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
+  const topEdgeSuper = [];
+  for (let i = 0; i < 5; i++) {
+    t += 55;
+    pose.evaluateLandmarks(makePose(0.36, {
+      13: { x: 0.50, y: 0.16 },
+      15: { x: 0.54, y: -0.04 },
+      14: { x: 0.22, y: 0.16 },
+      16: { x: 0.18, y: -0.04 }
+    }), t, (a) => topEdgeSuper.push(a));
+  }
+  assert.deepStrictEqual(topEdgeSuper, ["super"], `[${preset}] Overhead super with wrists above top edge must still fire, got: ${topEdgeSuper.join(",")}`);
+
+  //   (3) Close portrait phone framing (shoulderW = 0.78) -> Must NOT reject human subject!
+  const closePose = new PoseVisionProcessor();
+  closePose.setPreset("upper");
+  let closeCalib = false;
+  for (let i = 0; i < 12; i++) {
+    const r = closePose.evaluateLandmarks(makePose(0.50, {
+      11: { x: 0.89, y: 0.40 },
+      12: { x: 0.11, y: 0.40 },
+      0:  { x: 0.50, y: 0.20 },
+      15: { x: 0.85, y: 0.85 },
+      16: { x: 0.15, y: 0.85 }
+    }), i * 60 + 100, () => {});
+    if (r.calibrated) closeCalib = true;
+  }
+  assert.strictEqual(closeCalib, true, "Close portrait phone framing (shoulderW=0.78) must be accepted and calibrated!");
 }
 console.log("   OK (0 false positives during stillness/resting/background, all 7 effortless 1.2m poses verified!)");
 

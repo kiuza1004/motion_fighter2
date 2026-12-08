@@ -5,7 +5,7 @@
  * - 각 캐릭터 체형(인간형/마도사/유대류/맹수 사족)에 맞춘 전용 액션 포즈 및 VFX
  */
 
-import { getCharacterById } from "../config/characters.js?v=4.1.1";
+import { getCharacterById } from "../config/characters.js?v=4.1.2";
 
 const _shadeCache = new Map();
 const _spriteCache = new Map();
