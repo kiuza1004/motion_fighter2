@@ -5,9 +5,9 @@
  * - 6종 캐릭터별 고유 프레임 데이터, 리치, 투사체(부메랑/파이어볼/포효파/선풍각), 낙뢰 오프셋 반영
  */
 
-import { getCharacterById } from "../config/characters.js?v=2.5.0";
-import { drawStage } from "../render/stageRenderer.js?v=2.5.0";
-import { drawFighterCharacter, drawProjectile } from "../render/fighterRenderer.js?v=2.5.0";
+import { getCharacterById } from "../config/characters.js?v=2.6.0";
+import { drawStage } from "../render/stageRenderer.js?v=2.6.0";
+import { drawFighterCharacter, drawProjectile } from "../render/fighterRenderer.js?v=2.6.0";
 
 export const FLOOR_Y = 468;
 export const ARENA_H = 540;
@@ -15,10 +15,15 @@ export const ARENA_H = 540;
 export class BattleEngine {
   constructor(canvas, sound, onGameOver, onHudUpdate) {
     this.canvas = canvas;
-    this.ctx = canvas ? canvas.getContext("2d") : null;
+    this.ctx = canvas ? canvas.getContext("2d", { alpha: false }) : null;
     this.sound = sound;
     this.onGameOver = onGameOver;
     this.onHudUpdate = onHudUpdate;
+
+    // Cached backing canvas dimensions (avoids forced layout getBoundingClientRect every frame!)
+    this._cw = 0;
+    this._ch = 0;
+    this._bindCanvasResize();
 
     this.arenaW = 960;
     this.matchMode = "1v1"; // 1v1 | ffa | 2v2
@@ -63,6 +68,31 @@ export class BattleEngine {
         { slotIndex: 1, charId: "tiger", label: "CPU", isCpu: true, team: null }
       ]
     });
+  }
+
+  _bindCanvasResize() {
+    if (!this.canvas || typeof window === "undefined") return;
+    const syncSize = () => {
+      const w = this.canvas.clientWidth;
+      const h = this.canvas.clientHeight;
+      if (w === 0 || h === 0) return;
+      // Cap DPR at 1.5 for crisp visuals with 44% fewer pixels shaded on Retina/4K screens!
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const cw = Math.round(w * dpr);
+      const ch = Math.round(h * dpr);
+      if (this.canvas.width !== cw || this.canvas.height !== ch) {
+        this.canvas.width = cw;
+        this.canvas.height = ch;
+      }
+      this._cw = cw;
+      this._ch = ch;
+    };
+    this._syncCanvasSize = syncSize;
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(syncSize).observe(this.canvas);
+    } else {
+      window.addEventListener("resize", syncSize);
+    }
   }
 
   startMatch(config) {
@@ -301,7 +331,8 @@ export class BattleEngine {
   }
 
   spawnSparks(x, y, color, count = 12) {
-    for (let i = 0; i < count; i++) {
+    const allowed = Math.max(0, Math.min(count, 48 - this.particles.length));
+    for (let i = 0; i < allowed; i++) {
       const ang = Math.random() * Math.PI * 2;
       const spd = 120 + Math.random() * 280;
       this.particles.push({
@@ -552,12 +583,12 @@ export class BattleEngine {
 
     f.x = Math.max(72, Math.min(this.arenaW - 72, f.x));
 
-    if (f.state === "Dodge" && Math.random() < 0.52) {
+    if (f.state === "Dodge" && this.afterimages.length < 18 && Math.random() < 0.45) {
       const charDef = getCharacterById(f.charId);
       this.afterimages.push({
         x: f.x, y: f.y,
         color: f.perfectDodgeAwarded ? "#ffd32a" : charDef.palette.energy,
-        life: 0.22, maxLife: 0.22
+        life: 0.20, maxLife: 0.20
       });
     }
 
@@ -986,16 +1017,12 @@ export class BattleEngine {
   /* ==================== 60FPS CANVAS RENDER ==================== */
   render(timeSec) {
     if (!this.canvas || !this.ctx) return;
-    const rect = this.canvas.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return;
-
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const cw = Math.round(rect.width * dpr);
-    const ch = Math.round(rect.height * dpr);
-    if (this.canvas.width !== cw || this.canvas.height !== ch) {
-      this.canvas.width = cw;
-      this.canvas.height = ch;
+    if (this._cw === 0 || this._ch === 0) {
+      this._syncCanvasSize?.();
+      if (this._cw === 0 || this._ch === 0) return;
     }
+    const cw = this._cw;
+    const ch = this._ch;
 
     const ctx = this.ctx;
     ctx.save();

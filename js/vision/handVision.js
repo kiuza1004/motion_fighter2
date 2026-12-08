@@ -30,6 +30,7 @@ export class HandVisionProcessor {
     this.tiltThreshold = 15;
     this.handLandmarks = null;
     this.eyePoints = null;
+    this._tickIndex = 0; // Alternating time-slice between Hand & Face to halve per-frame stall!
 
     this.resetStability();
   }
@@ -91,39 +92,49 @@ export class HandVisionProcessor {
   processFrame(video, nowMs, onConfirmedAction) {
     if (!this.initialized) return null;
 
-    let detectedGesture = "None";
-    let score = 0;
-    this.handLandmarks = null;
-    try {
-      const gRes = this.gestureRecognizer.recognizeForVideo(video, nowMs);
-      if (gRes?.gestures?.[0]?.[0]) {
-        const top = gRes.gestures[0][0];
-        if (top.score >= 0.58 && GESTURE_KR[top.categoryName]) {
-          detectedGesture = top.categoryName;
-          score = top.score;
-        }
-      }
-      if (gRes?.landmarks?.[0]) {
-        this.handLandmarks = gRes.landmarks[0];
-      }
-    } catch { /* transient frame skip */ }
+    // Time-slice: run GestureRecognizer on even ticks, FaceLandmarker on odd ticks
+    // -> Halves main-thread blocking time so 60fps combat NEVER stutters!
+    const runHand = (this._tickIndex % 2 === 0);
+    this._tickIndex++;
 
-    this.eyePoints = null;
-    try {
-      const fRes = this.faceLandmarker.detectForVideo(video, nowMs);
-      if (fRes?.faceLandmarks?.[0]) {
-        const lm = fRes.faceLandmarks[0];
-        const rightEyeOuter = lm[33];
-        const leftEyeOuter = lm[263];
-        if (rightEyeOuter && leftEyeOuter) {
-          const dx = leftEyeOuter.x - rightEyeOuter.x;
-          const dy = leftEyeOuter.y - rightEyeOuter.y;
-          const deg = -Math.atan2(dy, dx) * (180 / Math.PI);
-          this.tiltAngle = this.tiltAngle * 0.45 + deg * 0.55;
-          this.eyePoints = [rightEyeOuter, leftEyeOuter];
+    let detectedGesture = this.rawGesture;
+    let score = this.gestureScore;
+
+    if (runHand) {
+      detectedGesture = "None";
+      score = 0;
+      this.handLandmarks = null;
+      try {
+        const gRes = this.gestureRecognizer.recognizeForVideo(video, nowMs);
+        if (gRes?.gestures?.[0]?.[0]) {
+          const top = gRes.gestures[0][0];
+          if (top.score >= 0.58 && GESTURE_KR[top.categoryName]) {
+            detectedGesture = top.categoryName;
+            score = top.score;
+          }
         }
-      }
-    } catch { /* transient frame skip */ }
+        if (gRes?.landmarks?.[0]) {
+          this.handLandmarks = gRes.landmarks[0];
+        }
+      } catch { /* transient frame skip */ }
+    } else {
+      this.eyePoints = null;
+      try {
+        const fRes = this.faceLandmarker.detectForVideo(video, nowMs);
+        if (fRes?.faceLandmarks?.[0]) {
+          const lm = fRes.faceLandmarks[0];
+          const rightEyeOuter = lm[33];
+          const leftEyeOuter = lm[263];
+          if (rightEyeOuter && leftEyeOuter) {
+            const dx = leftEyeOuter.x - rightEyeOuter.x;
+            const dy = leftEyeOuter.y - rightEyeOuter.y;
+            const deg = -Math.atan2(dy, dx) * (180 / Math.PI);
+            this.tiltAngle = this.tiltAngle * 0.45 + deg * 0.55;
+            this.eyePoints = [rightEyeOuter, leftEyeOuter];
+          }
+        }
+      } catch { /* transient frame skip */ }
+    }
 
     this.rawGesture = detectedGesture;
     this.gestureScore = score;

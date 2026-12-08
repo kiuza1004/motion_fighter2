@@ -323,4 +323,30 @@ assert.strictEqual(visited.length, 7, "Demo must cycle cleanly across all 7 acti
 assert.deepStrictEqual(visited, ["kick", "hadoken", "guard", "super", "dodge", "jump", "jab"]);
 console.log("   OK (21 distinct SVG illustrations & 7-action sequential MotionDemoPlayer verified!)");
 
+console.log("7) Performance & Zero-Lag Regression Checks...");
+const fighterRendererSrc = fs.readFileSync(path.join(root, "js", "render", "fighterRenderer.js"), "utf8");
+assert(!fighterRendererSrc.includes("shadowBlur"), "shadowBlur must be eliminated from fighterRenderer.js for 60fps performance!");
+const stageRendererSrc = fs.readFileSync(path.join(root, "js", "render", "stageRenderer.js"), "utf8");
+assert(stageRendererSrc.includes("stageCache"), "stageRenderer.js must use offscreen static stage caching!");
+
+// 600-frame (10-second) 4-player chaos physics benchmark
+const t0 = performance.now();
+engine.startMatch({
+  matchMode: "ffa",
+  stageId: "dojo",
+  netRole: "host",
+  localSlot: 0,
+  roster: [
+    { slotIndex: 0, charId: "karate", label: "P1", isCpu: true, team: null },
+    { slotIndex: 1, charId: "boxing", label: "P2", isCpu: true, team: null },
+    { slotIndex: 2, charId: "kangaroo", label: "P3", isCpu: true, team: null },
+    { slotIndex: 3, charId: "tiger", label: "P4", isCpu: true, team: null }
+  ]
+});
+engine.phase = "fight";
+for (let i = 0; i < 600; i++) engine.update(1 / 60, i / 60);
+const elapsedMs = performance.now() - t0;
+assert(elapsedMs < 250, `4P 600-frame simulation too slow: ${elapsedMs.toFixed(1)}ms`);
+console.log(`   OK (Zero shadowBlur, offscreen stage cache active, 4P 600-frame sim = ${elapsedMs.toFixed(1)}ms)`);
+
 console.log("ALL VERIFICATION CHECKS PASSED!");

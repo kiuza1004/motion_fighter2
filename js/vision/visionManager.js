@@ -6,8 +6,8 @@
  * 지연 로딩(Lazy load)으로 선택한 모델만 초기화해 모바일 발열·로딩 시간 최소화
  */
 
-import { HandVisionProcessor } from "./handVision.js?v=2.5.0";
-import { PoseVisionProcessor } from "./poseVision.js?v=2.5.0";
+import { HandVisionProcessor } from "./handVision.js?v=2.6.0";
+import { PoseVisionProcessor } from "./poseVision.js?v=2.6.0";
 
 const TASKS_VISION_CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const TASKS_VISION_WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
@@ -55,7 +55,8 @@ export class VisionManager {
     this.running = false;
     this.cameraError = null;
     this.lastInferMs = 0;
-    this.inferIntervalMs = 55; // ~18fps
+    this.baseInferIntervalMs = 75; // ~13.3fps base -> silky 60fps game loop!
+    this.inferIntervalMs = 75;     // Adapts upward automatically if device AI cost > 20ms
     this.lastVideoTime = -1;
 
     this.tiltThreshold = 15;
@@ -147,8 +148,8 @@ export class VisionManager {
         this.stream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: "user",
-            width: { ideal: 480 },
-            height: { ideal: 360 },
+            width: { ideal: 320 },
+            height: { ideal: 240 },
             frameRate: { ideal: 24, max: 30 }
           },
           audio: false
@@ -213,7 +214,14 @@ export class VisionManager {
     this.lastInferMs = nowMs;
     this.lastVideoTime = video.currentTime;
 
+    const t0 = performance.now();
     const result = proc.processFrame(video, nowMs, this.onConfirmedAction);
+    const inferCost = performance.now() - t0;
+
+    // Adaptive inference budget guard: never starve 60fps rendering on slower devices!
+    const targetInterval = Math.min(135, Math.max(this.baseInferIntervalMs, inferCost * 2.8));
+    this.inferIntervalMs = this.inferIntervalMs * 0.75 + targetInterval * 0.25;
+
     this._drawOverlay(proc);
     if (result && this.onFrameResult) {
       this.onFrameResult(result);
@@ -224,11 +232,10 @@ export class VisionManager {
     const canvas = this.activeOverlay;
     const video = this.activeVideo;
     if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.round(rect.width * dpr);
-    const h = Math.round(rect.height * dpr);
+    // Fast clientWidth/clientHeight at DPR 1 (zero forced layout thrash, 4x less fill cost)
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    if (w === 0 || h === 0) return;
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;

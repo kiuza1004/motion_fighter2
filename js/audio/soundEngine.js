@@ -7,6 +7,7 @@ export class SoundEngine {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this._sharedNoise = null; // Pre-allocated 1s noise buffer (zero per-hit GC!)
   }
 
   unlock() {
@@ -16,6 +17,13 @@ export class SoundEngine {
     }
     if (this.ctx && this.ctx.state === "suspended") {
       this.ctx.resume().catch(() => {});
+    }
+    if (this.ctx && !this._sharedNoise) {
+      const len = Math.max(1, Math.floor(this.ctx.sampleRate * 1.0));
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      this._sharedNoise = buf;
     }
   }
 
@@ -51,8 +59,10 @@ export class SoundEngine {
     };
 
     const playNoise = (dur, filterFreq, vol = 0.2, delay = 0) => {
+      if (!this._sharedNoise) this.unlock();
+      if (!this._sharedNoise) return;
       const src = this.ctx.createBufferSource();
-      src.buffer = this._noiseBuffer(dur);
+      src.buffer = this._sharedNoise;
       const filter = this.ctx.createBiquadFilter();
       filter.type = "bandpass";
       filter.frequency.setValueAtTime(filterFreq, now + delay);
@@ -62,8 +72,7 @@ export class SoundEngine {
       src.connect(filter);
       filter.connect(gain);
       gain.connect(this.ctx.destination);
-      src.start(now + delay);
-      src.stop(now + delay + dur + 0.015);
+      src.start(now + delay, 0, Math.min(dur + 0.02, 0.98));
     };
 
     switch (type) {

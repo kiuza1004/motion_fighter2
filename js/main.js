@@ -6,15 +6,15 @@
  * - 2~4인 WebRTC P2P 멀티플레이 로비 및 30Hz 상태 동기화
  */
 
-import { CHARACTERS, getCharacterById } from "./config/characters.js?v=2.5.0";
-import { STAGES, getStageById } from "./config/stages.js?v=2.5.0";
-import { SoundEngine } from "./audio/soundEngine.js?v=2.5.0";
-import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=2.5.0";
-import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=2.5.0";
-import { BattleEngine } from "./engine/battleEngine.js?v=2.5.0";
-import { NetworkManager } from "./net/networkManager.js?v=2.5.0";
-import { getMotionIconSvg } from "./ui/motionIcons.js?v=2.5.0";
-import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=2.5.0";
+import { CHARACTERS, getCharacterById } from "./config/characters.js?v=2.6.0";
+import { STAGES, getStageById } from "./config/stages.js?v=2.6.0";
+import { SoundEngine } from "./audio/soundEngine.js?v=2.6.0";
+import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=2.6.0";
+import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=2.6.0";
+import { BattleEngine } from "./engine/battleEngine.js?v=2.6.0";
+import { NetworkManager } from "./net/networkManager.js?v=2.6.0";
+import { getMotionIconSvg } from "./ui/motionIcons.js?v=2.6.0";
+import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=2.6.0";
 
 const MODE_DESCRIPTIONS = {
   hybrid: "전면 카메라 모션 인식 + 하단 아케이드 버튼 동시 작동 (급박한 순간 비상 터치 지원)",
@@ -83,13 +83,6 @@ const app = {
   lastSentGuard: false,
   portraitCanvases: []
 };
-
-app.battle = new BattleEngine(
-  document.getElementById("game-canvas"),
-  app.sound,
-  (res) => showResultModal(res),
-  (hudData) => renderBattleHUD(hudData)
-);
 
 /* =========================================================================
  * 1. CHARACTER & STAGE SELECT UI INITIALIZATION
@@ -322,80 +315,157 @@ function dispatchLocalPlayerAction(action) {
 }
 
 /* =========================================================================
- * 4. BATTLE HUD RENDERING (Supports 1v1 Classic + 3~4P / 2v2 Multi Strip)
+ * 4. BATTLE HUD RENDERING (Dirty-Checked Zero-Thrash DOM Updates!)
  * ========================================================================= */
-function renderBattleHUD({ matchMode, roundTimer, fighters, localFighter }) {
+let _hudDom = null;
+function getHudDom() {
+  if (!_hudDom) {
+    _hudDom = {
+      hp1v1: document.getElementById("hud-hp-1v1"),
+      hpMulti: document.getElementById("hud-hp-multi"),
+      timer1v1: document.getElementById("hud-timer"),
+      timerMulti: document.getElementById("hud-timer-multi"),
+      p1Name: document.getElementById("p1-name"),
+      p1Fill: document.getElementById("p1-hp-fill"),
+      p1Trail: document.getElementById("p1-hp-trail"),
+      p1Text: document.getElementById("p1-hp-text"),
+      p2Name: document.getElementById("p2-name"),
+      p2Fill: document.getElementById("p2-hp-fill"),
+      p2Trail: document.getElementById("p2-hp-trail"),
+      p2Text: document.getElementById("p2-hp-text"),
+      multiLeft: document.getElementById("multi-hp-left"),
+      multiRight: document.getElementById("multi-hp-right"),
+      supFill: document.getElementById("super-fill"),
+      supLabel: document.getElementById("super-label"),
+      supPct: document.getElementById("super-pct"),
+      supBtn: document.getElementById("btn-super")
+    };
+  }
+  return _hudDom;
+}
+
+const hudCache = {
+  modeKey: "",
+  timer: "",
+  p1Name: "", p1Hp: -1,
+  p2Name: "", p2Hp: -1,
+  sup: -1,
+  multiEls: [],
+  multiHp: []
+};
+
+function renderBattleHUD({ roundTimer, fighters, localFighter }) {
+  const hudDom = getHudDom();
   const timerStr = String(Math.ceil(roundTimer)).padStart(2, "0");
 
   if (fighters.length <= 2) {
-    document.getElementById("hud-hp-1v1").classList.remove("hidden");
-    document.getElementById("hud-hp-multi").classList.add("hidden");
-    document.getElementById("hud-timer").textContent = timerStr;
+    if (hudCache.modeKey !== "1v1") {
+      hudCache.modeKey = "1v1";
+      hudDom.hp1v1.classList.remove("hidden");
+      hudDom.hpMulti.classList.add("hidden");
+      hudCache.p1Hp = -1;
+      hudCache.p2Hp = -1;
+      hudCache.p1Name = "";
+      hudCache.p2Name = "";
+    }
+    if (hudCache.timer !== timerStr) {
+      hudCache.timer = timerStr;
+      hudDom.timer1v1.textContent = timerStr;
+    }
 
     const f1 = fighters[0];
-    const f2 = fighters[1];
     if (f1) {
-      const pct1 = Math.max(0, Math.round((f1.hp / f1.maxHp) * 100));
-      const c1 = getCharacterById(f1.charId);
-      document.getElementById("p1-name").textContent = `${c1.emoji} ${f1.label} (${c1.shortName})`;
-      document.getElementById("p1-hp-fill").style.width = `${pct1}%`;
-      document.getElementById("p1-hp-trail").style.width = `${pct1}%`;
-      document.getElementById("p1-hp-text").textContent = `${Math.ceil(f1.hp)}`;
+      const hp1 = Math.ceil(f1.hp);
+      const name1 = `${getCharacterById(f1.charId).emoji} ${f1.label} (${getCharacterById(f1.charId).shortName})`;
+      if (hudCache.p1Name !== name1) { hudCache.p1Name = name1; hudDom.p1Name.textContent = name1; }
+      if (hudCache.p1Hp !== hp1) {
+        hudCache.p1Hp = hp1;
+        const pct1 = `${Math.max(0, Math.round((f1.hp / f1.maxHp) * 100))}%`;
+        hudDom.p1Fill.style.width = pct1;
+        hudDom.p1Trail.style.width = pct1;
+        hudDom.p1Text.textContent = String(hp1);
+      }
     }
+    const f2 = fighters[1];
     if (f2) {
-      const pct2 = Math.max(0, Math.round((f2.hp / f2.maxHp) * 100));
-      const c2 = getCharacterById(f2.charId);
-      document.getElementById("p2-name").textContent = `${c2.emoji} ${f2.label} (${c2.shortName})`;
-      document.getElementById("p2-hp-fill").style.width = `${pct2}%`;
-      document.getElementById("p2-hp-trail").style.width = `${pct2}%`;
-      document.getElementById("p2-hp-text").textContent = `${Math.ceil(f2.hp)}`;
+      const hp2 = Math.ceil(f2.hp);
+      const name2 = `${getCharacterById(f2.charId).emoji} ${f2.label} (${getCharacterById(f2.charId).shortName})`;
+      if (hudCache.p2Name !== name2) { hudCache.p2Name = name2; hudDom.p2Name.textContent = name2; }
+      if (hudCache.p2Hp !== hp2) {
+        hudCache.p2Hp = hp2;
+        const pct2 = `${Math.max(0, Math.round((f2.hp / f2.maxHp) * 100))}%`;
+        hudDom.p2Fill.style.width = pct2;
+        hudDom.p2Trail.style.width = pct2;
+        hudDom.p2Text.textContent = String(hp2);
+      }
     }
   } else {
-    document.getElementById("hud-hp-1v1").classList.add("hidden");
-    document.getElementById("hud-hp-multi").classList.remove("hidden");
-    document.getElementById("hud-timer-multi").textContent = timerStr;
+    const sig = fighters.map(f => `${f.slotIndex}:${f.charId}:${f.team || ""}:${f.label}`).join("|");
+    if (hudCache.modeKey !== sig) {
+      hudCache.modeKey = sig;
+      hudDom.hp1v1.classList.add("hidden");
+      hudDom.hpMulti.classList.remove("hidden");
+      const half = Math.ceil(fighters.length / 2);
 
-    const leftEl = document.getElementById("multi-hp-left");
-    const rightEl = document.getElementById("multi-hp-right");
-    const half = Math.ceil(fighters.length / 2);
+      const buildBar = (f, alignClass, idx) => {
+        const c = getCharacterById(f.charId);
+        const teamClass = f.team === "red" ? "team-red" : f.team === "blue" ? "team-blue" : "";
+        const nameColor = f.isLocalPlayer ? "#2ed573" : (f.team === "red" ? "#ff6b81" : f.team === "blue" ? "#70a1ff" : "#f5f7ff");
+        return `
+          <div class="fighter-hp-wrap ${alignClass} ${teamClass}" data-mwrap="${idx}">
+            <div class="fighter-name-row">
+              <span style="color:${nameColor};">${c.emoji}${f.label}</span>
+              <span data-mtxt="${idx}">${Math.ceil(f.hp)}</span>
+            </div>
+            <div class="hp-track">
+              <div class="hp-fill" data-mfill="${idx}" style="width:100%;"></div>
+            </div>
+          </div>
+        `;
+      };
 
-    const buildBar = (f, alignClass) => {
+      hudDom.multiLeft.innerHTML = fighters.slice(0, half).map((f, i) => buildBar(f, "left-align", i)).join("");
+      hudDom.multiRight.innerHTML = fighters.slice(half).map((f, i) => buildBar(f, "right-align", half + i)).join("");
+      hudCache.multiEls = fighters.map((_, i) => ({
+        wrap: hudDom.hpMulti.querySelector(`[data-mwrap="${i}"]`),
+        txt: hudDom.hpMulti.querySelector(`[data-mtxt="${i}"]`),
+        fill: hudDom.hpMulti.querySelector(`[data-mfill="${i}"]`)
+      }));
+      hudCache.multiHp = fighters.map(() => -1);
+    }
+
+    if (hudCache.timer !== timerStr) {
+      hudCache.timer = timerStr;
+      hudDom.timerMulti.textContent = timerStr;
+    }
+
+    // Update ONLY changed fighters' width & text (ZERO innerHTML thrashing at 60fps!)
+    for (let i = 0; i < fighters.length; i++) {
+      const f = fighters[i];
+      const hp = f.state === "KO" ? -99 : Math.ceil(f.hp);
+      if (hudCache.multiHp[i] === hp) continue;
+      hudCache.multiHp[i] = hp;
+      const el = hudCache.multiEls[i];
+      if (!el) continue;
       const pct = Math.max(0, Math.round((f.hp / f.maxHp) * 100));
-      const c = getCharacterById(f.charId);
-      const teamClass = f.team === "red" ? "team-red" : f.team === "blue" ? "team-blue" : "";
-      const koClass = f.state === "KO" ? "ko-dim" : "";
-      const nameColor = f.isLocalPlayer ? "#2ed573" : (f.team === "red" ? "#ff6b81" : f.team === "blue" ? "#70a1ff" : "#f5f7ff");
-      return `
-        <div class="fighter-hp-wrap ${alignClass} ${teamClass} ${koClass}">
-          <div class="fighter-name-row">
-            <span style="color:${nameColor};">${c.emoji}${f.label}</span>
-            <span>${f.state === "KO" ? "KO" : Math.ceil(f.hp)}</span>
-          </div>
-          <div class="hp-track">
-            <div class="hp-fill" style="width:${pct}%;"></div>
-          </div>
-        </div>
-      `;
-    };
-
-    leftEl.innerHTML = fighters.slice(0, half).map(f => buildBar(f, "left-align")).join("");
-    rightEl.innerHTML = fighters.slice(half).map(f => buildBar(f, "right-align")).join("");
+      el.fill.style.width = `${pct}%`;
+      el.txt.textContent = f.state === "KO" ? "KO" : String(Math.ceil(f.hp));
+      el.wrap.classList.toggle("ko-dim", f.state === "KO");
+    }
   }
 
-  // Super Gauge for Local Player
   if (localFighter) {
     const sup = Math.floor(localFighter.superGauge);
-    const ready = sup >= 100;
-    const supFill = document.getElementById("super-fill");
-    const supLabel = document.getElementById("super-label");
-    const supBtn = document.getElementById("btn-super");
-
-    supFill.style.width = `${sup}%`;
-    supFill.classList.toggle("ready", ready);
-    supLabel.classList.toggle("ready", ready);
-    supLabel.textContent = ready ? "🔥 SUPER READY!" : "SUPER";
-    document.getElementById("super-pct").textContent = `${sup}%`;
-    supBtn.classList.toggle("ready", ready);
+    if (hudCache.sup !== sup) {
+      hudCache.sup = sup;
+      const ready = sup >= 100;
+      hudDom.supFill.style.width = `${sup}%`;
+      hudDom.supFill.classList.toggle("ready", ready);
+      hudDom.supLabel.classList.toggle("ready", ready);
+      hudDom.supLabel.textContent = ready ? "🔥 SUPER READY!" : "SUPER";
+      hudDom.supPct.textContent = `${sup}%`;
+      hudDom.supBtn.classList.toggle("ready", ready);
+    }
   }
 }
 
@@ -1029,6 +1099,14 @@ function mainLoop(nowMs) {
 
   requestAnimationFrame(mainLoop);
 }
+
+// Guard against TDZ: initialize BattleEngine after all helpers are declared
+app.battle = new BattleEngine(
+  document.getElementById("game-canvas"),
+  app.sound,
+  (res) => showResultModal(res),
+  (hudData) => renderBattleHUD(hudData)
+);
 
 // Initialize
 buildSelectUI();
