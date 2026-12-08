@@ -41,7 +41,7 @@ const missingIds = [...new Set(idMatches)].filter(id => !html.includes(`id="${id
 assert.strictEqual(missingIds.length, 0, `Missing HTML IDs: ${missingIds.join(", ")}`);
 console.log(`   OK (${new Set(idMatches).size} referenced IDs verified in index.html)`);
 
-console.log("3) Verifying 6 Characters, 4 Stages, and 3 Capture Presets...");
+console.log("3) Verifying 6 Characters, 4 Stages, and 2 Capture Presets (Full-body hidden)...");
 assert.strictEqual(CHARACTERS.length, 6, "Must have 6 characters");
 assert.deepStrictEqual(
   CHARACTERS.map(c => c.id),
@@ -53,8 +53,9 @@ for (const c of CHARACTERS) {
   }
 }
 assert.strictEqual(STAGES.length, 4, "Must have 4 stages");
-assert.deepStrictEqual(Object.keys(CAPTURE_PRESETS), ["hand", "upper", "full"]);
-console.log("   OK (6 characters, 4 stages, 3 capture presets verified)");
+assert.deepStrictEqual(Object.keys(CAPTURE_PRESETS), ["hand", "upper"]);
+assert(!html.includes('data-preset="full"'), "Full-body preset button must be hidden from HTML menus");
+console.log("   OK (6 characters, 4 stages, 2 active presets verified; full-body hidden)");
 
 console.log("4) Running headless BattleEngine simulations (1v1, 4P FFA, 2v2 Team, Net Sync)...");
 const mockSound = { play() {} };
@@ -165,7 +166,8 @@ function makePose(cx = 0.36, overrides = {}, jitter = 0) {
   return lm;
 }
 
-for (const preset of ["upper", "full"]) {
+{
+  const preset = "upper";
   const pose = new PoseVisionProcessor();
   pose.setPreset(preset);
   const fired = [];
@@ -203,31 +205,45 @@ for (const preset of ["upper", "full"]) {
     pose.evaluateLandmarks(makePose(0.36), t, (a) => fired.push(a));
   }
 
-  // 5d. Intentional In-Frame One-Arm L-Hook (1.2m safe!) -> MUST trigger jab ONCE!
-  for (let i = 0; i < 8; i++) {
+  // 5d. Effortless Left-Hand Raise (lm[15] above shoulder line, right hand down) -> MUST trigger jab ONCE!
+  for (let i = 0; i < 6; i++) {
     t += 55;
     pose.evaluateLandmarks(makePose(0.36, {
-      13: { x: 0.54, y: 0.35 },
-      15: { x: 0.56, y: 0.23 }
+      13: { x: 0.50, y: 0.40 },
+      15: { x: 0.48, y: 0.30 }
     }), t, (a) => fired.push(a));
   }
-  assert.deepStrictEqual(fired, ["jab"], `[${preset}] Expected single L-hook jab, got: ${fired.join(",")}`);
+  assert.deepStrictEqual(fired, ["jab"], `[${preset}] Expected single left-hand jab, got: ${fired.join(",")}`);
 
   // Return to neutral
   for (let i = 0; i < 6; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
 
-  // 5d-2. Intentional In-Frame Both-Arms W-Pose ('손들어!') -> MUST trigger hadoken ONCE!
+  // 5d-2. Effortless Right-Hand Raise (lm[16] above shoulder line, left hand down) -> MUST trigger kick ONCE!
+  const kickFired = [];
+  for (let i = 0; i < 6; i++) {
+    t += 55;
+    pose.evaluateLandmarks(makePose(0.36, {
+      14: { x: 0.22, y: 0.40 },
+      16: { x: 0.24, y: 0.30 }
+    }), t, (a) => kickFired.push(a));
+  }
+  assert.deepStrictEqual(kickFired, ["kick"], `[${preset}] Expected single right-hand kick, got: ${kickFired.join(",")}`);
+
+  // Return to neutral
+  for (let i = 0; i < 6; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
+
+  // 5d-3. Both Hands Together in Front of Chest (Hadoken / Prayer) -> MUST trigger hadoken ONCE!
   const hadoFired = [];
   for (let i = 0; i < 8; i++) {
     t += 55;
     pose.evaluateLandmarks(makePose(0.36, {
-      13: { x: 0.54, y: 0.35 },
-      15: { x: 0.56, y: 0.23 },
-      14: { x: 0.18, y: 0.35 },
-      16: { x: 0.16, y: 0.23 }
+      13: { x: 0.46, y: 0.44 },
+      14: { x: 0.26, y: 0.44 },
+      15: { x: 0.38, y: 0.36 },
+      16: { x: 0.34, y: 0.36 }
     }), t, (a) => hadoFired.push(a));
   }
-  assert.deepStrictEqual(hadoFired, ["hadoken"], `[${preset}] Expected single W-pose hadoken, got: ${hadoFired.join(",")}`);
+  assert.deepStrictEqual(hadoFired, ["hadoken"], `[${preset}] Expected single chest-together hadoken, got: ${hadoFired.join(",")}`);
 
   // Return to neutral
   for (let i = 0; i < 6; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
@@ -272,46 +288,31 @@ for (const preset of ["upper", "full"]) {
   }
   assert.deepStrictEqual(dodgeFired, ["dodgeRight"], `[${preset}] Expected single dodgeRight, got: ${dodgeFired.join(",")}`);
 
-  // 5g. Kick (1.2m: One-Arm Sky Raise | 2.0m: Side/High Leg Kick)
-  for (let i = 0; i < 8; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
-  const kickFired = [];
-  for (let i = 0; i < 6; i++) {
-    t += 55;
-    if (preset === "full") {
-      // Side Taekwondo Kick (ankle swung out sideways + lifted!)
-      pose.evaluateLandmarks(makePose(0.36, { 25: { x: 0.54, y: 0.62 }, 27: { x: 0.68, y: 0.62 } }), t, (a) => kickFired.push(a));
-    } else {
-      // Upper 1.2m One-Arm Sky Raise
-      pose.evaluateLandmarks(makePose(0.36, { 13: { x: 0.50, y: 0.20 }, 15: { x: 0.52, y: 0.06 } }), t, (a) => kickFired.push(a));
-    }
-  }
-  assert.deepStrictEqual(kickFired, ["kick"], `[${preset}] Expected single kick, got: ${kickFired.join(",")}`);
-  // 5h. Intentional Vertical Jump (shoulders + nose rise together) -> MUST trigger jump ONCE!
+  // 5g. Easy Light Hop / Tiptoe Jump (just ~18% shoulderW vertical rise, 1-frame snappy!) -> MUST trigger jump ONCE!
   for (let i = 0; i < 8; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
   const jumpFired = [];
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 5; i++) {
     t += 55;
     pose.evaluateLandmarks(makePose(0.36, {
-      0:  { y: 0.12 },
-      11: { y: 0.24 },
-      12: { y: 0.24 }
+      0:  { y: 0.184 },
+      11: { y: 0.304 },
+      12: { y: 0.304 }
     }), t, (a) => jumpFired.push(a));
   }
-  assert.deepStrictEqual(jumpFired, ["jump"], `[${preset}] Expected single vertical jump, got: ${jumpFired.join(",")}`);
+  assert.deepStrictEqual(jumpFired, ["jump"], `[${preset}] Expected single light-hop jump, got: ${jumpFired.join(",")}`);
 }
-console.log("   OK (0 false positives during stillness/resting/background, all intentional poses + jump verified!)");
+console.log("   OK (0 false positives during stillness/resting/background, all 7 effortless 1.2m poses verified!)");
 
-console.log("6) Verifying distinct SVG motion illustrations per preset (hand vs 1.2m vs 2.0m)...");
+console.log("6) Verifying distinct SVG motion illustrations per active preset (hand vs 1.2m)...");
 for (const act of ["jab", "kick", "hadoken", "guard", "super", "dodge", "jump"]) {
   const sHand = getMotionIconSvg("hand", act);
   const sUpper = getMotionIconSvg("upper", act);
-  const sFull = getMotionIconSvg("full", act);
-  assert(sHand.includes("<svg") && sUpper.includes("<svg") && sFull.includes("<svg"), `Missing SVG for ${act}`);
-  assert(sHand !== sUpper && sUpper !== sFull && sHand !== sFull, `Motion icons must differ per preset for ${act}`);
+  assert(sHand.includes("<svg") && sUpper.includes("<svg"), `Missing SVG for ${act}`);
+  assert(sHand !== sUpper, `Motion icons must differ between hand and upper for ${act}`);
 }
 const visited = [];
 const demo = new MotionDemoPlayer(null, (act) => visited.push(act));
-for (const p of ["hand", "upper", "full"]) {
+for (const p of ["hand", "upper"]) {
   for (const a of DEMO_ORDER) {
     demo.setTarget(p, a, true);
     const m = demo.getMeta();
@@ -323,7 +324,7 @@ visited.length = 0;
 for (let i = 0; i < 7; i++) demo.step(1);
 assert.strictEqual(visited.length, 7, "Demo must cycle cleanly across all 7 actions");
 assert.deepStrictEqual(visited, ["kick", "hadoken", "guard", "super", "dodge", "jump", "jab"]);
-console.log("   OK (21 distinct SVG illustrations & 7-action sequential MotionDemoPlayer verified!)");
+console.log("   OK (14 distinct SVG illustrations & 7-action sequential MotionDemoPlayer verified!)");
 
 console.log("7) Performance & Zero-Lag Architecture Checks (v3.0.0)...");
 const fighterRendererSrc = fs.readFileSync(path.join(root, "js", "render", "fighterRenderer.js"), "utf8");

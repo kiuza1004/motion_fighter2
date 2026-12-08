@@ -206,6 +206,9 @@ button {
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
 }
+.mode-tabs.mode-tabs-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
 
 .mode-tab {
   padding: 8px 6px;

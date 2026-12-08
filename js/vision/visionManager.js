@@ -4,8 +4,8 @@
  * - 폴백: 모듈 워커 미지원 구형 브라우저에서는 메인 스레드 시분할 추론으로 자동 전환
  */
 
-import { HandVisionProcessor } from "./handVision.js?v=4.0.0";
-import { PoseVisionProcessor } from "./poseVision.js?v=4.0.0";
+import { HandVisionProcessor } from "./handVision.js?v=4.1.0";
+import { PoseVisionProcessor } from "./poseVision.js?v=4.1.0";
 
 const TASKS_VISION_CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const TASKS_VISION_WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
@@ -24,15 +24,7 @@ export const CAPTURE_PRESETS = {
     name: "스탠드 상반신 (1.2m)",
     shortName: "상반신 1.2m",
     distance: "거치대 1.2m",
-    desc: "1.2m 화면 내부 최적화: 한 팔 ㄱ자 훅(약), 한 팔 위 들기(강), 양팔 W자 '손들어!'(특수), X자 가드, 만세(필살), 좌우 스웨이(회피), 제자리 점프",
-    standHud: true
-  },
-  full: {
-    id: "full",
-    name: "스탠드 전신 (2.0m)",
-    shortName: "전신 2.0m",
-    distance: "거치대 2.0m",
-    desc: "2.0m 전신 최적화: 한 팔 ㄱ자/옆 훅(약), 다리 옆·위 킥(강), 양팔 W자/T자(특수), X자 가드, 만세(필살), 사이드스텝(회피), 제자리 점프",
+    desc: "고인식·저피로 상반신 모드: 왼손 들기(약), 오른손 들기(강), 양손 장풍 모으기(특수), X자 가드, 만세(필살), 좌우 스웨이(회피), 가볍게 까치발/점프",
     standHud: true
   }
 };
@@ -104,14 +96,15 @@ export class VisionManager {
   }
 
   async setPreset(preset) {
-    if (!CAPTURE_PRESETS[preset]) return;
-    this.preset = preset;
-    if (preset === "upper" || preset === "full") {
-      this.poseProcessor.setPreset(preset);
+    const safePreset = preset === "hand" ? "hand" : "upper";
+    if (!CAPTURE_PRESETS[safePreset]) return;
+    this.preset = safePreset;
+    if (safePreset === "upper") {
+      this.poseProcessor.setPreset("upper");
     }
     this.resetStability();
     if (this.useWorker && this.worker) {
-      this.worker.postMessage({ type: "config", preset, reset: true });
+      this.worker.postMessage({ type: "config", preset: safePreset, reset: true });
     }
     if (this.running) {
       await this.ensureCurrentModels();
@@ -126,7 +119,7 @@ export class VisionManager {
     }
 
     try {
-      const w = new Worker(new URL("./vision.worker.js?v=4.0.0", import.meta.url), { type: "module" });
+      const w = new Worker(new URL("./vision.worker.js?v=4.1.0", import.meta.url), { type: "module" });
       w.onmessage = (e) => this._handleWorkerMessage(e.data);
       w.onerror = (err) => {
         console.warn("Vision Web Worker error, falling back to main thread:", err);

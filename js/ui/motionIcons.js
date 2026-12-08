@@ -66,32 +66,33 @@ export const MOTION_ICONS = {
   /* ==================== 2. 스탠드 상반신 (1.2m — 2D 측면/수직/X교차) ==================== */
   upper: {
     jab: wrapSvg(`
-      <!-- 한 팔만 어깨~귀 옆으로 ㄱ자 훅 들기 (1.2m 화면 내부 최적화) -->
+      <!-- 왼손(화면 좌측·초록)만 어깨 위로 가볍게 들기 -->
       <line x1="8" y1="54" x2="56" y2="54" stroke="rgba(255,255,255,0.22)" stroke-dasharray="3 3"/>
-      <circle cx="28" cy="18" r="6" fill="#f5f7ff"/>
-      <path d="M28 25 V52 M20 46 L20 32 L28 30" stroke="#cbd5f5" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M28 30 H45 V16" stroke="#2ed573" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="45" cy="15" r="4.8" fill="#2ed573"/>
+      <circle cx="34" cy="18" r="6" fill="#f5f7ff"/>
+      <path d="M34 25 V52 M42 46 L42 32 L34 30" stroke="#cbd5f5" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M34 30 L18 30 L16 15" stroke="#2ed573" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="16" cy="14" r="5" fill="#2ed573"/>
+      <path d="M10 28 V14 M7 17 L10 14 L13 17" stroke="#2ed573" stroke-width="2" stroke-linecap="round"/>
     `, "#2ed573"),
 
     kick: wrapSvg(`
-      <!-- 한 팔만 머리 위로 높이 쭉 들기 -->
+      <!-- 오른손(화면 우측·주황)만 어깨 위로 가볍게 들기 -->
       <line x1="8" y1="54" x2="56" y2="54" stroke="rgba(255,255,255,0.22)" stroke-dasharray="3 3"/>
-      <circle cx="28" cy="24" r="6" fill="#f5f7ff"/>
-      <path d="M28 31 V53 M20 46 L20 35 L28 33" stroke="#cbd5f5" stroke-width="4.2" stroke-linecap="round"/>
-      <path d="M28 33 L42 12" stroke="#ffa502" stroke-width="4.8" stroke-linecap="round"/>
-      <circle cx="43" cy="11" r="5" fill="#ffa502"/>
-      <path d="M51 28 V11 M47 15 L51 11 L55 15" stroke="#ffa502" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="30" cy="18" r="6" fill="#f5f7ff"/>
+      <path d="M30 25 V52 M22 46 L22 32 L30 30" stroke="#cbd5f5" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M30 30 L46 30 L48 15" stroke="#ffa502" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="48" cy="14" r="5" fill="#ffa502"/>
+      <path d="M54 28 V14 M51 17 L54 14 L57 17" stroke="#ffa502" stroke-width="2" stroke-linecap="round"/>
     `, "#ffa502"),
 
     hadoken: wrapSvg(`
-      <!-- 양팔 귀 옆으로 W자("손들어!") 더블 기 모으기 -->
+      <!-- 양손 가슴·턱 앞 장풍 합장 모으기! -->
       <line x1="8" y1="54" x2="56" y2="54" stroke="rgba(255,255,255,0.22)" stroke-dasharray="3 3"/>
-      <circle cx="32" cy="18" r="6" fill="#f5f7ff"/>
-      <path d="M32 25 V53" stroke="#f5f7ff" stroke-width="4.5" stroke-linecap="round"/>
-      <path d="M16 17 V31 H48 V17" stroke="#00d2d3" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="16" cy="16" r="4.5" fill="#00d2d3"/>
-      <circle cx="48" cy="16" r="4.5" fill="#00d2d3"/>
+      <circle cx="32" cy="16" r="6" fill="#f5f7ff"/>
+      <path d="M32 23 V53" stroke="#f5f7ff" stroke-width="4.5" stroke-linecap="round"/>
+      <path d="M22 30 L18 40 L29 33 M42 30 L46 40 L35 33" stroke="#00d2d3" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="32" cy="33" r="6.5" fill="#00d2d3" fill-opacity="0.45" stroke="#00d2d3" stroke-width="2"/>
+      <circle cx="32" cy="33" r="2.8" fill="#ffffff"/>
     `, "#00d2d3"),
 
     guard: wrapSvg(`

@@ -6,8 +6,8 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <title>MOTION FIGHTER 2 (v4.0.0) — 전신 모션캡처 & 2~4인 멀티 격투</title>
-  <link rel="stylesheet" href="./styles/main.css?v=4.0.0" />
+  <title>MOTION FIGHTER 2 (v4.1.0) — 모션캡처 & 2~4인 멀티 격투</title>
+  <link rel="stylesheet" href="./styles/main.css?v=4.1.0" />
   <!-- PeerJS 1.5.4 (무료 공용 WebRTC P2P 시그널링, 하위 호환성 우수) -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
 </head>
@@ -16,23 +16,22 @@
   <!-- ==================== 1. MAIN TITLE SCREEN ==================== -->
   <section id="title-screen" class="screen active">
     <div class="title-card">
-      <span class="logo-badge">MOTION FIGHTER 2 · v4.0.0 · 클로즈업 · 녹화 · 관전 · 연습장</span>
+      <span class="logo-badge">MOTION FIGHTER 2 · v4.1.0 · 클로즈업 · 녹화 · 관전 · 연습장</span>
       <h1 class="game-title">MOTION FIGHTER 2</h1>
       <p class="game-subtitle">
         가라데·복싱·태권도·마법사·캥거루·호랑이 고유 액션과<br />
-        한 손 / 스탠드 상반신(1.2m)·전신(2m) 모션캡처 & 2~4인 WebRTC 대전!
+        한 손 / 스탠드 상반신(1.2m) 모션캡처 & 2~4인 WebRTC 대전!
       </p>
 
-      <!-- Capture Engine Preset Selector -->
+      <!-- Capture Engine Preset Selector (Full-body 2.0m hidden per user request) -->
       <div class="mode-selector-box">
         <div class="mode-selector-label">
           <span>모션캡처 프리셋 선택</span>
-          <span style="color:#2ed573;font-size:0.7rem;">PoseLandmarker + 한 손 지원</span>
+          <span style="color:#2ed573;font-size:0.7rem;">한 손 / 상반신(1.2m) 지원</span>
         </div>
-        <div class="mode-tabs" id="title-preset-tabs">
+        <div class="mode-tabs mode-tabs-2" id="title-preset-tabs">
           <button class="mode-tab preset-tab active" data-preset="hand">✋ 한 손 (0.5m)</button>
           <button class="mode-tab preset-tab" data-preset="upper">🧍 상반신 (1.2m)</button>
-          <button class="mode-tab preset-tab" data-preset="full">🏃 전신 (2.0m)</button>
         </div>
         <div class="mode-desc" id="title-preset-desc">
           스마트폰을 들고 한 손 제스처(검지·브이·손바닥·주먹·엄지) + 고개 기울기로 플레이
@@ -123,15 +122,14 @@
   <section id="test-screen" class="screen">
     <header class="top-nav-header">
       <button id="btn-test-back" class="btn-ghost">← 타이틀</button>
-      <h2>🎯 모션 인식 테스트 <span style="font-size:0.72rem;color:#70a1ff;font-weight:700;">v4.0.0</span></h2>
+      <h2>🎯 모션 인식 테스트 <span style="font-size:0.72rem;color:#70a1ff;font-weight:700;">v4.1.0</span></h2>
       <span id="test-progress-badge" style="font-size:0.78rem;font-weight:800;color:#2ed573;">0 / 7 완료</span>
     </header>
 
     <div class="test-body">
-      <div class="mode-tabs" id="test-preset-tabs">
+      <div class="mode-tabs mode-tabs-2" id="test-preset-tabs">
         <button class="mode-tab preset-tab active" data-preset="hand">✋ 한 손 (0.5m)</button>
         <button class="mode-tab preset-tab" data-preset="upper">🧍 상반신 (1.2m)</button>
-        <button class="mode-tab preset-tab" data-preset="full">🏃 전신 (2.0m)</button>
       </div>
 
       <div class="test-stage-row">
@@ -336,8 +334,7 @@
         </div>
         <div class="hud-mode-group" id="hud-preset-group">
           <button class="hud-mode-btn active" data-preset="hand">한손</button>
-          <button class="hud-mode-btn" data-preset="upper">1.2m</button>
-          <button class="hud-mode-btn" data-preset="full">2.0m</button>
+          <button class="hud-mode-btn" data-preset="upper">상반신 1.2m</button>
         </div>
         <div class="hud-right-tools">
           <button id="btn-record-toggle" class="btn-ghost rec-btn" title="경기 동영상 녹화 시작/중지">⏺ 녹화</button>
@@ -455,7 +452,7 @@
   <section id="guide-screen" class="screen">
     <header class="top-nav-header">
       <button id="btn-guide-back" class="btn-ghost">← 돌아가기</button>
-      <h2>📖 MOTION FIGHTER 2 상세 설명서 <span style="font-size:0.72rem;color:#70a1ff;">v4.0.0</span></h2>
+      <h2>📖 MOTION FIGHTER 2 상세 설명서 <span style="font-size:0.72rem;color:#70a1ff;">v4.1.0</span></h2>
       <button id="btn-guide-go-training" class="btn-ghost" style="color:#ffd32a;">🥊 바로 연습</button>
     </header>
 
@@ -506,18 +503,18 @@
       </div>
 
       <div class="guide-panel" data-gpanel="motion">
-        <h3>🎥 모션캡처 완벽 가이드 (한 손 / 1.2m / 2.0m)</h3>
+        <h3>🎥 모션캡처 완벽 가이드 (한 손 / 상반신 1.2m)</h3>
         <p>모든 AI 연산은 백그라운드 <strong>Web Worker</strong>에서 비동기 실행되어 60fps 게임 화면을 멈추지 않습니다.</p>
         <table class="guide-table">
-          <thead><tr><th>동작</th><th>✋ 한 손 (0.5m)</th><th>🧍 상반신 (1.2m)</th><th>🏃 전신 (2.0m)</th></tr></thead>
+          <thead><tr><th>동작</th><th>✋ 한 손 (0.5m)</th><th>🧍 상반신 (1.2m · 저피로 고인식)</th></tr></thead>
           <tbody>
-            <tr><td><strong>약공격</strong></td><td>검지 1개 펴기 ☝️</td><td>한 팔만 귀 옆 ㄱ자 훅</td><td>한 팔 ㄱ자/옆 훅</td></tr>
-            <tr><td><strong>강공격</strong></td><td>브이 표시 ✌️</td><td>한 팔만 머리 위 높이 들기</td><td>한쪽 다리 옆/위 킥</td></tr>
-            <tr><td><strong>특수기</strong></td><td>손바닥 펴기 🖐️</td><td>양팔 귀 옆 W자('손들어!')</td><td>양팔 W자 또는 T자</td></tr>
-            <tr><td><strong>가드</strong></td><td>주먹 쥐기 ✊</td><td>양팔 가슴 앞 X자 교차</td><td>양팔 가슴 앞 X자 교차</td></tr>
-            <tr><td><strong>필살기</strong></td><td>엄지 척 👍</td><td>양팔 머리 위 Y자 만세</td><td>양팔 머리 위 Y자 만세</td></tr>
-            <tr><td><strong>회피</strong></td><td>고개 좌/우 기울기</td><td>기준선 좌/우 상체 이동</td><td>기준선 좌/우 사이드 스텝</td></tr>
-            <tr><td><strong>점프</strong></td><td>락 사인 🤟</td><td>제자리 폴짝 점프</td><td>두 발 뜨게 제자리 점프</td></tr>
+            <tr><td><strong>약공격</strong></td><td>검지 1개 펴기 ☝️</td><td><strong>왼손(초록 점)</strong>만 어깨 위로 가볍게 들기</td></tr>
+            <tr><td><strong>강공격</strong></td><td>브이 표시 ✌️</td><td><strong>오른손(주황 점)</strong>만 어깨 위로 가볍게 들기</td></tr>
+            <tr><td><strong>특수기</strong></td><td>손바닥 펴기 🖐️</td><td><strong>양손 가슴·턱 앞 모으기</strong> (장풍 합장)</td></tr>
+            <tr><td><strong>가드</strong></td><td>주먹 쥐기 ✊</td><td><strong>양팔 가슴 앞 X자 교차</strong></td></tr>
+            <tr><td><strong>필살기</strong></td><td>엄지 척 👍</td><td><strong>양손 머리 위로 만세!</strong></td></tr>
+            <tr><td><strong>회피</strong></td><td>고개 좌/우 기울기</td><td><strong>상체 좌/우 기울이기(스웨이)</strong></td></tr>
+            <tr><td><strong>점프</strong></td><td>락 사인 🤟</td><td><strong>가볍게 폴짝 / 까치발 들기</strong></td></tr>
           </tbody>
         </table>
         <div class="guide-tip">
@@ -553,7 +550,7 @@
   <!-- ==================== PAUSE MODAL ==================== -->
   <div class="modal-backdrop" id="pause-modal">
     <div class="modal-card">
-      <h3>⏸ 일시정지 <span style="font-size:0.78rem;color:#70a1ff;">v4.0.0</span></h3>
+      <h3>⏸ 일시정지 <span style="font-size:0.78rem;color:#70a1ff;">v4.1.0</span></h3>
       <p>조작 모드·전신 프리셋을 변경하거나 캐릭터를 다시 고를 수 있습니다.</p>
       <button id="btn-resume" class="btn-primary">▶ 계속하기</button>
       <button id="btn-pause-restart" class="btn-secondary">🔄 다시 대전</button>
@@ -593,6 +590,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=4.0.0"></script>
+  <script type="module" src="./js/main.js?v=4.1.0"></script>
 </body>
 </html>
