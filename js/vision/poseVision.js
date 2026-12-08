@@ -24,6 +24,7 @@ const POSE_ACTION_KR = {
   hadoken: "🌀 양손 장풍 (특수기)",
   guard: "🛡 하이 가드",
   super: "🔥 양팔 만세 (필살기)",
+  jump: "⬆ 점프!",
   None: "🟢 대기 중 (중립 안정)"
 };
 
@@ -136,13 +137,16 @@ export class PoseVisionProcessor {
       kick: true,
       hadoken: true,
       super: true,
-      dodge: true
+      dodge: true,
+      jump: true
     };
     this.jabQuietFrames = 0;
 
     this.swayStreakDir = 0;
     this.swayStreakCount = 0;
     this.lastSwayTime = 0;
+    this.jumpStreakCount = 0;
+    this.lastJumpTime = 0;
     this.prevLWrist = null;
     this.prevRWrist = null;
   }
@@ -263,6 +267,7 @@ export class PoseVisionProcessor {
         centerX: bodyCenterX,
         shoulderW,
         shoulderMidY,
+        noseY: nose.y,
         hipMidY,
         lKneeY: isPointValid(lk, 0.55) ? lk.y : null,
         rKneeY: isPointValid(rk, 0.55) ? rk.y : null
@@ -278,6 +283,7 @@ export class PoseVisionProcessor {
           centerX: avg(this.calibSamples.map(s => s.centerX)),
           shoulderW: avg(this.calibSamples.map(s => s.shoulderW)),
           shoulderMidY: avg(this.calibSamples.map(s => s.shoulderMidY)),
+          noseY: avg(this.calibSamples.map(s => s.noseY)),
           hipMidY: avg(this.calibSamples.map(s => s.hipMidY)),
           lKneeY: lkVals.length > 0 ? avg(lkVals) : (hipMidY + shoulderW * 1.15),
           rKneeY: rkVals.length > 0 ? avg(rkVals) : (hipMidY + shoulderW * 1.15)
@@ -492,10 +498,42 @@ export class PoseVisionProcessor {
       onConfirmedAction?.(swayDir < 0 ? "dodgeLeft" : "dodgeRight", { offset: this.lastCenterOffset });
     }
 
+    // 6. Vertical Jump Detection (Both Shoulders + Nose rise cleanly above resting baseline!)
+    // Raising arms alone NEVER moves shoulders+nose high enough -> 0 conflict with Super/Uppercut!
+    const shoulderRise = this.baseline.shoulderMidY - shoulderMidY;
+    const noseRise = this.baseline.noseY - nose.y;
+    const jumpThresh = this.preset === "full" ? shoulderW * 0.34 : shoulderW * 0.30;
+    const isJumping = shoulderRise >= jumpThresh && noseRise >= jumpThresh * 0.85;
+
+    if (shoulderRise < jumpThresh * 0.4) {
+      this.latches.jump = true;
+      // Gentle slow drift adaptation for standing height when totally neutral
+      if (Math.abs(shoulderRise) < jumpThresh * 0.25 && detected === "None") {
+        this.baseline.shoulderMidY = this.baseline.shoulderMidY * 0.994 + shoulderMidY * 0.006;
+        this.baseline.noseY = this.baseline.noseY * 0.994 + nose.y * 0.006;
+      }
+    }
+
+    if (isJumping) {
+      this.jumpStreakCount++;
+    } else {
+      this.jumpStreakCount = 0;
+    }
+
+    let finalLabel = POSE_ACTION_KR[detected] || "🟢 대기 중 (중립 안정)";
+    if (this.jumpStreakCount >= 2 && this.latches.jump && (nowMs - this.lastJumpTime > 550)) {
+      this.latches.jump = false;
+      this.lastJumpTime = nowMs;
+      finalLabel = POSE_ACTION_KR.jump;
+      onConfirmedAction?.("jump", { rise: shoulderRise });
+    } else if (isJumping) {
+      finalLabel = POSE_ACTION_KR.jump;
+    }
+
     const offsetPct = Math.round(this.lastCenterOffset * 100);
     return {
       mode: this.preset,
-      label: POSE_ACTION_KR[detected] || "🟢 대기 중 (중립 안정)",
+      label: finalLabel,
       subLabel: `${this.distanceHint} | 중심 ${offsetPct > 0 ? "+" : ""}${offsetPct}%`,
       score: this.distanceOk ? 1 : 0.6,
       tiltAngle: this.lastCenterOffset * 140,

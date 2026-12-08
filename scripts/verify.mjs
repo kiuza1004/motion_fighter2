@@ -5,9 +5,10 @@ import assert from "assert";
 
 import { CHARACTERS, getCharacterById } from "../js/config/characters.js";
 import { STAGES } from "../js/config/stages.js";
-import { BattleEngine } from "../js/engine/battleEngine.js";
+import { BattleEngine, FLOOR_Y } from "../js/engine/battleEngine.js";
 import { CAPTURE_PRESETS } from "../js/vision/visionManager.js";
 import { PoseVisionProcessor } from "../js/vision/poseVision.js";
+import { MOTION_ICONS, getMotionIconSvg } from "../js/ui/motionIcons.js";
 
 const root = process.cwd();
 
@@ -70,12 +71,35 @@ for (const c of CHARACTERS) {
   });
   engine.phase = "fight";
   engine.fighters[0].superGauge = 100;
-  for (const act of ["jab", "kick", "hadoken", "dodgeLeft", "dodgeRight", "super"]) {
+  for (const act of ["jab", "kick", "hadoken", "dodgeLeft", "dodgeRight", "jump", "super"]) {
     engine.fighters[0].state = "Idle";
+    engine.fighters[0].y = FLOOR_Y;
+    engine.fighters[0].vy = 0;
     engine.handleFighterAction(0, act);
     for (let i = 0; i < 30; i++) engine.update(1 / 60, i / 60);
   }
 }
+
+// 4a-2. Verify jump arc & projectile jump-evade
+engine.startMatch({
+  matchMode: "1v1",
+  stageId: "dojo",
+  netRole: "offline",
+  localSlot: 0,
+  roster: [
+    { slotIndex: 0, charId: "kangaroo", label: "P1", isCpu: false, team: null },
+    { slotIndex: 1, charId: "karate", label: "CPU", isCpu: true, team: null }
+  ]
+});
+engine.phase = "fight";
+engine.handleFighterAction(0, "jump");
+let minY = FLOOR_Y;
+for (let i = 0; i < 65; i++) {
+  engine.update(1 / 60, i / 60);
+  if (engine.fighters[0].y < minY) minY = engine.fighters[0].y;
+}
+assert(minY < FLOOR_Y - 120, `Jump height too low: minY=${minY}`);
+assert.strictEqual(engine.fighters[0].y, FLOOR_Y, "Fighter must land cleanly on FLOOR_Y");
 
 // 4b. Test 2v2 friendly-fire prevention
 engine.startMatch({
@@ -229,7 +253,29 @@ for (const preset of ["upper", "full"]) {
     }
     assert.deepStrictEqual(kickFired, ["kick"], `[full] Expected single knee kick, got: ${kickFired.join(",")}`);
   }
+  // 5h. Intentional Vertical Jump (shoulders + nose rise together) -> MUST trigger jump ONCE!
+  for (let i = 0; i < 8; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
+  const jumpFired = [];
+  for (let i = 0; i < 6; i++) {
+    t += 55;
+    pose.evaluateLandmarks(makePose(0.36, {
+      0:  { y: 0.12 },
+      11: { y: 0.24 },
+      12: { y: 0.24 }
+    }), t, (a) => jumpFired.push(a));
+  }
+  assert.deepStrictEqual(jumpFired, ["jump"], `[${preset}] Expected single vertical jump, got: ${jumpFired.join(",")}`);
 }
-console.log("   OK (0 false positives during stillness/resting/background, all intentional poses verified!)");
+console.log("   OK (0 false positives during stillness/resting/background, all intentional poses + jump verified!)");
+
+console.log("6) Verifying distinct SVG motion illustrations per preset (hand vs 1.2m vs 2.0m)...");
+for (const act of ["jab", "kick", "hadoken", "guard", "super", "dodge", "jump"]) {
+  const sHand = getMotionIconSvg("hand", act);
+  const sUpper = getMotionIconSvg("upper", act);
+  const sFull = getMotionIconSvg("full", act);
+  assert(sHand.includes("<svg") && sUpper.includes("<svg") && sFull.includes("<svg"), `Missing SVG for ${act}`);
+  assert(sHand !== sUpper && sUpper !== sFull && sHand !== sFull, `Motion icons must differ per preset for ${act}`);
+}
+console.log("   OK (21 distinct preset-specific SVG illustrations verified!)");
 
 console.log("ALL VERIFICATION CHECKS PASSED!");

@@ -144,6 +144,10 @@ export class SoundEngine {
         playNoise(0.14, 1900, 0.14);
         playTone(420, 740, 0.12, "sine", 0.1);
         break;
+      case "jump":
+        playTone(230, 620, 0.15, "sine", 0.18);
+        playNoise(0.10, 1500, 0.10);
+        break;
       case "blink":
         playTone(960, 1620, 0.11, "sine", 0.16);
         playTone(620, 1240, 0.11, "triangle", 0.12, 0.04);

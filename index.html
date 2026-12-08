@@ -60,7 +60,7 @@
 
       <div class="kbd-hint">
         <strong>PC 키보드 단축키 (항상 지원)</strong><br />
-        <kbd>J</kbd> 약공격 · <kbd>K</kbd> 강공격 · <kbd>L</kbd> 특수기 · <kbd>Space</kbd> 가드 · <kbd>U</kbd> 필살기 · <kbd>A</kbd>/<kbd>D</kbd> 좌/우 회피
+        <kbd>J</kbd> 약공격 · <kbd>K</kbd> 강공격 · <kbd>L</kbd> 특수기 · <kbd>Space</kbd> 가드 · <kbd>U</kbd> 필살기 · <kbd>A</kbd>/<kbd>D</kbd> 좌/우 회피 · <kbd>W</kbd>/<kbd>↑</kbd> 점프
       </div>
     </div>
   </section>
@@ -114,7 +114,7 @@
     <header class="top-nav-header">
       <button id="btn-test-back" class="btn-ghost">← 타이틀</button>
       <h2>🎯 모션 인식 테스트</h2>
-      <span id="test-progress-badge" style="font-size:0.78rem;font-weight:800;color:#2ed573;">0 / 6 완료</span>
+      <span id="test-progress-badge" style="font-size:0.78rem;font-weight:800;color:#2ed573;">0 / 7 완료</span>
     </header>
 
     <div class="test-body">
@@ -148,7 +148,7 @@
 
       <div class="checklist-grid" id="checklist-grid">
         <div class="check-card" data-check="jab">
-          <div class="check-icon">☝️</div>
+          <div class="check-icon" id="chk-icon-jab"></div>
           <div class="check-info">
             <div class="check-title" id="chk-title-jab">약공격</div>
             <div class="check-sub" id="chk-sub-jab">검지 1개 펴기 (Pointing_Up)</div>
@@ -156,7 +156,7 @@
           <span class="check-status">대기</span>
         </div>
         <div class="check-card" data-check="kick">
-          <div class="check-icon">✌️</div>
+          <div class="check-icon" id="chk-icon-kick"></div>
           <div class="check-info">
             <div class="check-title" id="chk-title-kick">강공격</div>
             <div class="check-sub" id="chk-sub-kick">브이 표시 (Victory)</div>
@@ -164,7 +164,7 @@
           <span class="check-status">대기</span>
         </div>
         <div class="check-card" data-check="hadoken">
-          <div class="check-icon">🖐️</div>
+          <div class="check-icon" id="chk-icon-hadoken"></div>
           <div class="check-info">
             <div class="check-title" id="chk-title-hadoken">특수기</div>
             <div class="check-sub" id="chk-sub-hadoken">손바닥 펴기 (Open_Palm)</div>
@@ -172,7 +172,7 @@
           <span class="check-status">대기</span>
         </div>
         <div class="check-card" data-check="guard">
-          <div class="check-icon">✊</div>
+          <div class="check-icon" id="chk-icon-guard"></div>
           <div class="check-info">
             <div class="check-title" id="chk-title-guard">가드</div>
             <div class="check-sub" id="chk-sub-guard">주먹 쥐기 (Closed_Fist)</div>
@@ -180,7 +180,7 @@
           <span class="check-status">대기</span>
         </div>
         <div class="check-card" data-check="super">
-          <div class="check-icon">👍</div>
+          <div class="check-icon" id="chk-icon-super"></div>
           <div class="check-info">
             <div class="check-title" id="chk-title-super">필살기</div>
             <div class="check-sub" id="chk-sub-super">엄지 척 (Thumb_Up)</div>
@@ -188,10 +188,18 @@
           <span class="check-status">대기</span>
         </div>
         <div class="check-card" data-check="dodge">
-          <div class="check-icon">↔️</div>
+          <div class="check-icon" id="chk-icon-dodge"></div>
           <div class="check-info">
             <div class="check-title" id="chk-title-dodge">좌/우 회피</div>
             <div class="check-sub" id="chk-sub-dodge">고개 ±15° 기울이기</div>
+          </div>
+          <span class="check-status">대기</span>
+        </div>
+        <div class="check-card" data-check="jump">
+          <div class="check-icon" id="chk-icon-jump"></div>
+          <div class="check-info">
+            <div class="check-title" id="chk-title-jump">점프</div>
+            <div class="check-sub" id="chk-sub-jump">락 사인 🤟 (ILoveYou)</div>
           </div>
           <span class="check-status">대기</span>
         </div>
@@ -376,7 +384,8 @@
         <div class="pad-left">
           <button class="arc-btn" data-action="dodgeLeft">⬅ 회피<small>A / 좌</small></button>
           <button class="arc-btn" data-action="dodgeRight">회피 ➡<small>D / 우</small></button>
-          <button class="arc-btn guard-btn" id="btn-guard" data-action="guard">🛡 가드 (누르기)<small>Space / 가드</small></button>
+          <button class="arc-btn jump-btn" data-action="jump">⬆ 점프<small>W / ↑</small></button>
+          <button class="arc-btn guard-btn" id="btn-guard" data-action="guard">🛡 가드<small>Space</small></button>
         </div>
         <div class="pad-right">
           <button class="arc-btn jab-btn" id="btn-act-jab" data-action="jab">👊 정권<small>J / 약</small></button>

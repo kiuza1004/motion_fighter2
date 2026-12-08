@@ -8,6 +8,7 @@ export const GESTURE_KR = {
   Open_Palm: "🖐️ 손바닥 (특수기)",
   Closed_Fist: "✊ 주먹 (가드)",
   Thumb_Up: "👍 엄지척 (필살기)",
+  ILoveYou: "🤟 락 사인 (점프)",
   None: "대기 중"
 };
 
@@ -153,7 +154,8 @@ export class HandVisionProcessor {
             Pointing_Up: "jab",
             Victory: "kick",
             Open_Palm: "hadoken",
-            Thumb_Up: "super"
+            Thumb_Up: "super",
+            ILoveYou: "jump"
           };
           if (map[detectedGesture]) {
             onConfirmedAction?.(map[detectedGesture], { continuous: false });

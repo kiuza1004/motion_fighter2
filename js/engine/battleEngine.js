@@ -98,7 +98,9 @@ export class BattleEngine {
         team: this.matchMode === "2v2" ? (entry.team || (idx < 2 ? "red" : "blue")) : null,
         x: spawnX,
         y: FLOOR_Y,
+        groundY: FLOOR_Y,
         vx: 0,
+        vy: 0,
         facing,
         hp: charDef.maxHp,
         maxHp: charDef.maxHp,
@@ -210,6 +212,12 @@ export class BattleEngine {
       return;
     }
 
+    if (action === "jump") {
+      if (f.y < FLOOR_Y - 2) return; // Already airborne
+      this._startJump(f);
+      return;
+    }
+
     if (action === "jab" || action === "kick" || action === "hadoken") {
       this._startAttack(f, action);
       return;
@@ -218,6 +226,16 @@ export class BattleEngine {
     if (action === "dodgeLeft" || action === "dodgeRight") {
       this._startDodge(f, action === "dodgeLeft" ? -1 : 1);
     }
+  }
+
+  _startJump(f) {
+    const charDef = getCharacterById(f.charId);
+    f.vy = charDef.jumpVel || -660;
+    f.y = FLOOR_Y - 1;
+    f.state = "Idle";
+    f.moveType = null;
+    this._emitSfx("jump");
+    this._emitSparks(f.x, FLOOR_Y - 4, "#dfe6e9", 8);
   }
 
   _startAttack(f, moveType) {
@@ -345,9 +363,9 @@ export class BattleEngine {
     for (const sf of snap.fighters) {
       const f = this.fighters.find(x => x.slotIndex === sf.s);
       if (!f) continue;
-      // Smooth interpolation on X for silky 60fps client visuals
+      // Smooth interpolation on X & Y for silky 60fps client visuals
       f.x = f.x + (sf.x - f.x) * 0.55;
-      f.y = sf.y;
+      f.y = f.y + (sf.y - f.y) * 0.68;
       f.facing = sf.fc;
       f.hp = sf.hp;
       f.superGauge = sf.sg;
@@ -515,11 +533,22 @@ export class BattleEngine {
 
   _updateFighterPhysics(f, dt, timeSec) {
     if (f.invincibleTimer > 0) f.invincibleTimer -= dt;
+    const charDef = getCharacterById(f.charId);
 
     f.x += f.vx * dt;
-    const friction = f.state === "Dodge" ? 0.88 : 0.80;
+    const friction = f.state === "Dodge" ? 0.88 : (f.y < FLOOR_Y - 2 ? 0.94 : 0.80);
     f.vx *= Math.pow(friction, dt * 60);
     if (Math.abs(f.vx) < 4) f.vx = 0;
+
+    // Vertical Jump & Gravity Physics
+    if (f.y < FLOOR_Y || f.vy < 0) {
+      f.vy += (charDef.gravity || 1750) * dt;
+      f.y += f.vy * dt;
+      if (f.y >= FLOOR_Y) {
+        f.y = FLOOR_Y;
+        f.vy = 0;
+      }
+    }
 
     f.x = Math.max(72, Math.min(this.arenaW - 72, f.x));
 
@@ -603,7 +632,16 @@ export class BattleEngine {
     const dirToTarget = dx >= 0 ? 1 : -1;
     const charDef = getCharacterById(cpu.charId);
 
-    // Reactive guard
+    // Reactive guard or jump over incoming projectile
+    if (cpu.y >= FLOOR_Y - 2) {
+      const incomingProj = this.projectiles.find(
+        p => this.isEnemy(p.owner, cpu) && Math.abs(p.x - cpu.x) < 165 && ((p.vx > 0 && p.x < cpu.x) || (p.vx < 0 && p.x > cpu.x))
+      );
+      if (incomingProj && Math.random() < 0.08) {
+        this._startJump(cpu);
+        return;
+      }
+    }
     if (target.state === "Attack" && dist < 185 && Math.random() < 0.04) {
       cpu.state = "Guard";
       cpu.stateTimer = 0.44;
@@ -721,11 +759,21 @@ export class BattleEngine {
       }
       if (clashed) continue;
 
-      // Check collision against any alive enemy
+      // Check collision against any alive enemy (vertical height respected -> Jump over projectiles!)
       let consumed = false;
       for (const target of this.fighters) {
         if (target.state === "KO" || !this.isEnemy(p.owner, target)) continue;
         if (Math.abs(p.x - target.x) < 46) {
+          // If target jumped high enough over projectile -> JUMP EVADE bonus!
+          if (target.y < p.y - 22) {
+            if (!p.dodgedSet.has(target.slotIndex)) {
+              p.dodgedSet.add(target.slotIndex);
+              target.superGauge = Math.min(100, target.superGauge + 10);
+              this._emitSfx("dodge");
+              this._emitText(target.x, target.y - 160, "JUMP EVADE!", "#18dcff", 22);
+            }
+            continue;
+          }
           if (target.state === "Dodge" && target.invincibleTimer > 0) {
             if (!p.dodgedSet.has(target.slotIndex)) {
               p.dodgedSet.add(target.slotIndex);

@@ -17,6 +17,8 @@ export class DummyPreview {
       x: 150,
       y: 185,
       baseX: 150,
+      groundY: 185,
+      vy: 0,
       facing: 1,
       state: "Idle",
       moveType: null,
@@ -70,6 +72,10 @@ export class DummyPreview {
       f.stateDuration = 0.38;
       f.stateTimer = 0.38;
       this.actionLabel = action === "dodgeLeft" ? "⬅ 좌 회피!" : "우 회피 ➡!";
+    } else if (action === "jump") {
+      f.vy = -520;
+      f.y = f.groundY - 1;
+      this.actionLabel = "⬆ 점프!";
     }
   }
 
@@ -83,6 +89,15 @@ export class DummyPreview {
     }
     const ctx = this.ctx;
     const f = this.fighter;
+
+    if (f.y < f.groundY || f.vy < 0) {
+      f.vy += 1500 * dt;
+      f.y += f.vy * dt;
+      if (f.y >= f.groundY) {
+        f.y = f.groundY;
+        f.vy = 0;
+      }
+    }
 
     if (f.stateTimer > 0) {
       f.stateTimer -= dt;

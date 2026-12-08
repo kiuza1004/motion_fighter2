@@ -13,6 +13,7 @@ import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js";
 import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js";
 import { BattleEngine } from "./engine/battleEngine.js";
 import { NetworkManager } from "./net/networkManager.js";
+import { getMotionIconSvg } from "./ui/motionIcons.js";
 
 const MODE_DESCRIPTIONS = {
   hybrid: "전면 카메라 모션 인식 + 하단 아케이드 버튼 동시 작동 (급박한 순간 비상 터치 지원)",
@@ -27,7 +28,8 @@ const PRESET_CHECKLIST_GUIDES = {
     hadoken: "손바닥 펴기 (Open_Palm)",
     guard: "주먹 쥐기 (Closed_Fist)",
     super: "엄지 척 (Thumb_Up)",
-    dodge: (th) => `고개 ±${th}° 기울이기`
+    dodge: (th) => `고개 ±${th}° 기울이기`,
+    jump: "락 사인 🤟 펴기 (ILoveYou)"
   },
   upper: {
     jab: "한 팔을 어깨 높이로 빠르게 펀치! (정지 시 미발동)",
@@ -35,7 +37,8 @@ const PRESET_CHECKLIST_GUIDES = {
     hadoken: "양손을 모아 가슴 앞으로 팔 쭉 뻗기 (장풍)",
     guard: "양손을 얼굴 앞으로 바짝 올리기 (팔꿈치 굽힘)",
     super: "양팔을 머리 위로 쭉 뻗어 만세! (0.2초 유지)",
-    dodge: () => "영점 기준선에서 상체 좌/우 이동 후 복귀"
+    dodge: () => "영점 기준선에서 상체 좌/우 이동 후 복귀",
+    jump: "어깨·머리가 위로 올라가게 제자리 점프!"
   },
   full: {
     jab: "한 팔을 어깨 높이로 빠르게 펀치! (정지 시 미발동)",
@@ -43,7 +46,8 @@ const PRESET_CHECKLIST_GUIDES = {
     hadoken: "양손을 모아 가슴 앞으로 팔 쭉 뻗기 (장풍)",
     guard: "양손을 얼굴 앞으로 바짝 올리기 (팔꿈치 굽힘)",
     super: "양팔을 머리 위로 쭉 뻗어 만세! (0.2초 유지)",
-    dodge: () => "영점 기준선에서 좌/우 사이드 스텝 후 복귀"
+    dodge: () => "영점 기준선에서 좌/우 사이드 스텝 후 복귀",
+    jump: "두 발이 바닥에서 뜨게 제자리 점프!"
   }
 };
 
@@ -65,7 +69,7 @@ const app = {
   net: new NetworkManager(),
   dummy: new DummyPreview(document.getElementById("dummy-canvas")),
   battle: null,
-  checklist: { jab: false, kick: false, hadoken: false, guard: false, super: false, dodge: false },
+  checklist: { jab: false, kick: false, hadoken: false, guard: false, super: false, dodge: false, jump: false },
   toastTimer: null,
   lastNetBroadcastMs: 0,
   lastSentGuard: false,
@@ -189,14 +193,19 @@ async function setCapturePreset(preset) {
   setStandHud(info.standHud);
   document.getElementById("btn-hud-calibrate").style.display = preset === "hand" ? "none" : "inline-block";
 
-  // Update calibration checklist descriptions
+  // Update calibration checklist icons (preset-specific SVG diagrams!) & descriptions
   const guide = PRESET_CHECKLIST_GUIDES[preset];
+  for (const key of ["jab", "kick", "hadoken", "guard", "super", "dodge", "jump"]) {
+    const iconEl = document.getElementById(`chk-icon-${key}`);
+    if (iconEl) iconEl.innerHTML = getMotionIconSvg(preset, key);
+  }
   document.getElementById("chk-sub-jab").textContent = guide.jab;
   document.getElementById("chk-sub-kick").textContent = guide.kick;
   document.getElementById("chk-sub-hadoken").textContent = guide.hadoken;
   document.getElementById("chk-sub-guard").textContent = guide.guard;
   document.getElementById("chk-sub-super").textContent = guide.super;
   document.getElementById("chk-sub-dodge").textContent = guide.dodge(app.vision.tiltThreshold);
+  document.getElementById("chk-sub-jump").textContent = guide.jump;
   document.getElementById("sensitivity-label").textContent =
     preset === "hand" ? "고개 기울기 민감도" : "상체/스텝 회피 민감도";
 
@@ -572,7 +581,7 @@ function handleTestRecognized(action) {
   if (!wasDone || action !== "guard") app.sound.play("checkOk");
 
   const doneCount = Object.values(app.checklist).filter(Boolean).length;
-  document.getElementById("test-progress-badge").textContent = `${doneCount} / 6 완료`;
+  document.getElementById("test-progress-badge").textContent = `${doneCount} / 7 완료`;
 
   const c = getCharacterById(app.selectedCharId);
   const nameMap = {
@@ -582,7 +591,8 @@ function handleTestRecognized(action) {
     guard: "가드 방어 인식 완료!",
     super: `${c.moves.super.name} 인식 완료!`,
     dodgeLeft: "좌 회피 인식 완료!",
-    dodgeRight: "우 회피 인식 완료!"
+    dodgeRight: "우 회피 인식 완료!",
+    jump: "⬆ 점프 인식 완료!"
   };
   const toast = document.getElementById("test-toast");
   toast.textContent = nameMap[action] || "인식 완료!";
@@ -597,7 +607,7 @@ function resetChecklist() {
     card.classList.remove("done", "pulse");
     card.querySelector(".check-status").textContent = "대기";
   });
-  document.getElementById("test-progress-badge").textContent = "0 / 6 완료";
+  document.getElementById("test-progress-badge").textContent = "0 / 7 완료";
   app.dummy.actionLabel = "모션을 취해보세요";
 }
 
@@ -906,6 +916,7 @@ window.addEventListener("keydown", (e) => {
     else if (code === "KeyU") dispatchLocalPlayerAction("super");
     else if (code === "KeyA") dispatchLocalPlayerAction("dodgeLeft");
     else if (code === "KeyD") dispatchLocalPlayerAction("dodgeRight");
+    else if (code === "KeyW" || code === "ArrowUp") { e.preventDefault(); dispatchLocalPlayerAction("jump"); }
   } else if (app.currentScreen === "test") {
     app.sound.unlock();
     if (code === "KeyJ") app.dummy.trigger("jab");
@@ -915,6 +926,7 @@ window.addEventListener("keydown", (e) => {
     else if (code === "KeyU") app.dummy.trigger("super");
     else if (code === "KeyA") app.dummy.trigger("dodgeLeft");
     else if (code === "KeyD") app.dummy.trigger("dodgeRight");
+    else if (code === "KeyW" || code === "ArrowUp") { e.preventDefault(); app.dummy.trigger("jump"); }
   }
 });
 
@@ -973,4 +985,5 @@ function mainLoop(nowMs) {
 buildSelectUI();
 updateActionButtonLabels();
 updateTiltMeterZones();
+setCapturePreset(app.capturePreset);
 requestAnimationFrame(mainLoop);

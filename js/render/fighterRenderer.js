@@ -291,21 +291,29 @@ export function drawFighterCharacter(ctx, f, timeSec) {
     drawPlayerBadge(ctx, f);
   }
 
-  // Soft Volumetric Ground Shadow
+  // Soft Volumetric Ground Shadow (stays anchored on ground floor while jumping!)
   ctx.save();
-  const isAirborne = f.state === "Attack" && (f.moveType === "super" || f.moveType === "kick");
-  const shScale = isAirborne ? 0.82 : 1;
-  const shGrad = ctx.createRadialGradient(0, 4, 4, 0, 4, 48 * shScale);
-  shGrad.addColorStop(0, "rgba(0, 0, 0, 0.56)");
-  shGrad.addColorStop(0.7, "rgba(0, 0, 0, 0.25)");
+  const jumpHeight = Math.max(0, (f.groundY ?? f.y) - f.y);
+  const isAirborne = jumpHeight > 8 || (f.state === "Attack" && (f.moveType === "super" || f.moveType === "kick"));
+  const shScale = Math.max(0.42, (isAirborne ? 0.85 : 1) - jumpHeight * 0.0028);
+  const shAlpha = Math.max(0.18, 0.56 - jumpHeight * 0.0022);
+  const shGrad = ctx.createRadialGradient(0, 4 + jumpHeight, 4, 0, 4 + jumpHeight, 48 * shScale);
+  shGrad.addColorStop(0, `rgba(0, 0, 0, ${shAlpha.toFixed(2)})`);
+  shGrad.addColorStop(0.7, `rgba(0, 0, 0, ${(shAlpha * 0.45).toFixed(2)})`);
   shGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
   ctx.fillStyle = shGrad;
   ctx.beginPath();
-  ctx.ellipse(0, 4, 48 * shScale, 12 * shScale, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 4 + jumpHeight, 48 * shScale, 12 * shScale, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
   ctx.scale(f.facing, 1);
+
+  // Subtle agile knee-tuck & forward tilt when airborne in Idle
+  if (jumpHeight > 14 && f.state === "Idle") {
+    ctx.translate(0, -4);
+    ctx.rotate(0.12);
+  }
 
   drawAuraAndTelegraph(ctx, f, pal, timeSec);
 

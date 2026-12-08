@@ -18,6 +18,8 @@ export const CHARACTERS = [
     dodgeSpeed: 560,
     dodgeDur: 0.34,
     dodgeStyle: "step",
+    jumpVel: -655,
+    gravity: 1750,
     palette: {
       primary: "#f4f6fc",
       secondary: "#cfd8ec",
@@ -82,6 +84,8 @@ export const CHARACTERS = [
     dodgeSpeed: 590,
     dodgeDur: 0.30,
     dodgeStyle: "weave",
+    jumpVel: -620,
+    gravity: 1780,
     palette: {
       primary: "#d63031",
       secondary: "#2d3436",
@@ -146,6 +150,8 @@ export const CHARACTERS = [
     dodgeSpeed: 620,
     dodgeDur: 0.31,
     dodgeStyle: "hopStep",
+    jumpVel: -710,
+    gravity: 1720,
     palette: {
       primary: "#ffffff",
       secondary: "#1e272e",
@@ -210,6 +216,8 @@ export const CHARACTERS = [
     dodgeSpeed: 760,
     dodgeDur: 0.26,
     dodgeStyle: "blink",
+    jumpVel: -610,
+    gravity: 1420,
     palette: {
       primary: "#4834d4",
       secondary: "#30336b",
@@ -274,6 +282,8 @@ export const CHARACTERS = [
     dodgeSpeed: 640,
     dodgeDur: 0.34,
     dodgeStyle: "springHop",
+    jumpVel: -785,
+    gravity: 1700,
     palette: {
       primary: "#c47d3b",
       secondary: "#8c5120",
@@ -338,6 +348,8 @@ export const CHARACTERS = [
     dodgeSpeed: 660,
     dodgeDur: 0.30,
     dodgeStyle: "feralDash",
+    jumpVel: -700,
+    gravity: 1720,
     palette: {
       primary: "#f39c12",
       secondary: "#1e1e1e",
