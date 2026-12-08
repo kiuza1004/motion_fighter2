@@ -6,8 +6,8 @@
  * 지연 로딩(Lazy load)으로 선택한 모델만 초기화해 모바일 발열·로딩 시간 최소화
  */
 
-import { HandVisionProcessor } from "./handVision.js";
-import { PoseVisionProcessor } from "./poseVision.js";
+import { HandVisionProcessor } from "./handVision.js?v=2.4.0";
+import { PoseVisionProcessor } from "./poseVision.js?v=2.4.0";
 
 const TASKS_VISION_CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const TASKS_VISION_WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
