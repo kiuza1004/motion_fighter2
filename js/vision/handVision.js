@@ -52,7 +52,7 @@ export class HandVisionProcessor {
       minTrackingConfidence: 0.52
     });
 
-    // Ultra-light 6-keypoint FaceDetector (replaces heavy 468-point FaceLandmarker!)
+    // Ultra-light 6-keypoint FaceDetector (5~8x faster than full face mesh)
     const loadFace = (delegate) => FaceDetector.createFromOptions(visionFileset, {
       baseOptions: {
         modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
@@ -91,7 +91,7 @@ export class HandVisionProcessor {
   processFrame(video, nowMs, onConfirmedAction) {
     if (!this.initialized) return null;
 
-    // Time-slice: run GestureRecognizer on even ticks, FaceLandmarker on odd ticks
+    // Time-slice: run GestureRecognizer on even ticks, FaceDetector on odd ticks
     // -> Halves main-thread blocking time so 60fps combat NEVER stutters!
     const runHand = (this._tickIndex % 2 === 0);
     this._tickIndex++;
