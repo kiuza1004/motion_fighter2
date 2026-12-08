@@ -26,7 +26,7 @@ export const CAPTURE_PRESETS = {
     name: "스탠드 상반신 (1.2m)",
     shortName: "상반신 1.2m",
     distance: "거치대 1.2m",
-    desc: "PoseLandmarker 상반신(오감지 차단): 빠른 펀치(약), 한 손 어퍼컷(강), 양손 장풍(특수), 얼굴 앞 가드, 만세(필살), 중심 이동(회피), 제자리 점프",
+    desc: "2D 측면·수직 최적화(오감지 차단): 한 팔 옆 펀치(약), 한 팔 위 들기(강), 양팔 T자(특수), X자 교차가드, 양팔 만세(필살), 좌우 스웨이(회피), 제자리 점프",
     standHud: true
   },
   full: {
@@ -34,7 +34,7 @@ export const CAPTURE_PRESETS = {
     name: "스탠드 전신 (2.0m)",
     shortName: "전신 2.0m",
     distance: "거치대 2.0m",
-    desc: "PoseLandmarker 전신(오감지 차단): 빠른 펀치(약), 실제 발차기(강), 양손 장풍(특수), 얼굴 앞 가드, 만세(필살), 사이드스텝(회피), 제자리 점프",
+    desc: "2D 측면·수직 최적화(오감지 차단): 한 팔 옆 펀치(약), 다리 옆·위 킥(강), 양팔 T자(특수), X자 교차가드, 양팔 만세(필살), 사이드스텝(회피), 제자리 점프",
     standHud: true
   }
 };

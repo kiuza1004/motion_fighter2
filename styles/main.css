@@ -424,20 +424,50 @@ button {
 
 .test-stage-row {
   display: grid;
-  grid-template-columns: 1.25fr 1fr;
-  gap: 10px;
-  min-height: 185px;
+  grid-template-columns: 1.15fr 1.15fr 0.9fr;
+  gap: 8px;
+  min-height: 195px;
 }
-@media (max-width: 560px) {
-  .test-stage-row { grid-template-columns: 1fr 1fr; min-height: 155px; }
+@media (max-width: 700px) {
+  .test-stage-row {
+    grid-template-columns: 1fr 1fr;
+    min-height: 165px;
+  }
+  .test-dummy-box {
+    grid-column: span 2;
+    height: 130px;
+  }
 }
 
-.test-cam-box, .test-dummy-box {
+.test-cam-box, .test-demo-box, .test-dummy-box {
   position: relative;
   background: #090c14;
   border: 1px solid var(--border);
   border-radius: 14px;
   overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.test-demo-box {
+  border-color: rgba(0, 210, 211, 0.45);
+}
+#demo-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.demo-play-btn {
+  position: absolute;
+  bottom: 40px;
+  right: 8px;
+  background: rgba(15, 22, 42, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #fff;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  font-size: 0.78rem;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -559,7 +589,12 @@ button {
   display: flex;
   align-items: center;
   gap: 9px;
+  cursor: pointer;
   transition: border-color 0.2s, background 0.2s, transform 0.15s;
+}
+.check-card.watching {
+  border-color: var(--accent-gold);
+  box-shadow: 0 0 12px rgba(255, 165, 2, 0.32);
 }
 .check-card.done {
   border-color: var(--accent-green);

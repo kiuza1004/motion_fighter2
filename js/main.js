@@ -14,6 +14,7 @@ import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js"
 import { BattleEngine } from "./engine/battleEngine.js";
 import { NetworkManager } from "./net/networkManager.js";
 import { getMotionIconSvg } from "./ui/motionIcons.js";
+import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js";
 
 const MODE_DESCRIPTIONS = {
   hybrid: "전면 카메라 모션 인식 + 하단 아케이드 버튼 동시 작동 (급박한 순간 비상 터치 지원)",
@@ -32,21 +33,21 @@ const PRESET_CHECKLIST_GUIDES = {
     jump: "락 사인 🤟 펴기 (ILoveYou)"
   },
   upper: {
-    jab: "한 팔을 어깨 높이로 빠르게 펀치! (정지 시 미발동)",
-    kick: "한 손만 머리 위로 높이 치켜올리기 (어퍼컷)",
-    hadoken: "양손을 모아 가슴 앞으로 팔 쭉 뻗기 (장풍)",
-    guard: "양손을 얼굴 앞으로 바짝 올리기 (팔꿈치 굽힘)",
-    super: "양팔을 머리 위로 쭉 뻗어 만세! (0.2초 유지)",
-    dodge: () => "영점 기준선에서 상체 좌/우 이동 후 복귀",
-    jump: "어깨·머리가 위로 올라가게 제자리 점프!"
+    jab: "한 팔만 옆(사이드)으로 수평 쭉 뻗기!",
+    kick: "한 팔만 머리 위로 높이 치켜올리기!",
+    hadoken: "양팔 양옆으로 활짝 T자 펼치기!",
+    guard: "양팔 가슴 앞에서 X자로 교차하기!",
+    super: "양팔 머리 위로 높게 만세 (Y자)!",
+    dodge: () => "초록 기준선에서 상체 좌/우 크게 이동",
+    jump: "어깨·머리가 위로 뜨게 제자리 점프!"
   },
   full: {
-    jab: "한 팔을 어깨 높이로 빠르게 펀치! (정지 시 미발동)",
-    kick: "무릎을 골반 높이까지 확실히 들어 발차기!",
-    hadoken: "양손을 모아 가슴 앞으로 팔 쭉 뻗기 (장풍)",
-    guard: "양손을 얼굴 앞으로 바짝 올리기 (팔꿈치 굽힘)",
-    super: "양팔을 머리 위로 쭉 뻗어 만세! (0.2초 유지)",
-    dodge: () => "영점 기준선에서 좌/우 사이드 스텝 후 복귀",
+    jab: "한 팔만 옆(사이드)으로 수평 쭉 뻗기!",
+    kick: "한쪽 다리 옆/위로 높게 차올리기!",
+    hadoken: "양팔 양옆으로 활짝 T자 펼치기!",
+    guard: "양팔 가슴 앞에서 X자로 교차하기!",
+    super: "양팔 머리 위로 높게 만세 (Y자)!",
+    dodge: () => "초록 기준선에서 좌/우 사이드 스텝",
     jump: "두 발이 바닥에서 뜨게 제자리 점프!"
   }
 };
@@ -68,6 +69,8 @@ const app = {
   vision: new VisionManager(),
   net: new NetworkManager(),
   dummy: new DummyPreview(document.getElementById("dummy-canvas")),
+  demoPlayer: new MotionDemoPlayer(document.getElementById("demo-canvas")),
+  watchingAction: "jab",
   battle: null,
   checklist: { jab: false, kick: false, hadoken: false, guard: false, super: false, dodge: false, jump: false },
   toastTimer: null,
@@ -207,9 +210,18 @@ async function setCapturePreset(preset) {
   document.getElementById("chk-sub-dodge").textContent = guide.dodge(app.vision.tiltThreshold);
   document.getElementById("chk-sub-jump").textContent = guide.jump;
   document.getElementById("sensitivity-label").textContent =
-    preset === "hand" ? "고개 기울기 민감도" : "상체/스텝 회피 민감도";
+    preset === "hand" ? "고개 기울기 민감도" : "사이드 모션/회피 민감도";
 
+  selectDemoAction(app.watchingAction);
   await app.vision.setPreset(preset);
+}
+
+function selectDemoAction(actionKey) {
+  app.watchingAction = actionKey || "jab";
+  app.demoPlayer.setTarget(app.capturePreset, app.watchingAction);
+  document.querySelectorAll(".check-card").forEach(card => {
+    card.classList.toggle("watching", card.dataset.check === app.watchingAction);
+  });
 }
 
 function setStandHud(enabled) {
@@ -583,6 +595,13 @@ function handleTestRecognized(action) {
   const doneCount = Object.values(app.checklist).filter(Boolean).length;
   document.getElementById("test-progress-badge").textContent = `${doneCount} / 7 완료`;
 
+  // Auto-advance demo video to next uncompleted action!
+  if (key === app.watchingAction) {
+    const order = ["jab", "kick", "hadoken", "guard", "super", "dodge", "jump"];
+    const nextTodo = order.find(k => !app.checklist[k]);
+    if (nextTodo) selectDemoAction(nextTodo);
+  }
+
   const c = getCharacterById(app.selectedCharId);
   const nameMap = {
     jab: `${c.moves.jab.name} 인식 완료!`,
@@ -609,6 +628,7 @@ function resetChecklist() {
   });
   document.getElementById("test-progress-badge").textContent = "0 / 7 완료";
   app.dummy.actionLabel = "모션을 취해보세요";
+  selectDemoAction("jab");
 }
 
 function updateTiltMeterZones() {
@@ -691,6 +711,18 @@ document.getElementById("btn-select-start").addEventListener("click", () => {
 // Test Screen Bindings
 document.getElementById("btn-test-back").addEventListener("click", () => switchScreen("title"));
 document.getElementById("btn-test-reset").addEventListener("click", resetChecklist);
+document.getElementById("btn-demo-toggle").addEventListener("click", (e) => {
+  const playing = app.demoPlayer.togglePlay();
+  e.currentTarget.textContent = playing ? "⏸" : "▶";
+});
+document.querySelectorAll(".check-card").forEach(card => {
+  card.addEventListener("click", () => {
+    app.sound.unlock();
+    const key = card.dataset.check;
+    selectDemoAction(key);
+    app.dummy.trigger(key === "dodge" ? "dodgeRight" : key);
+  });
+});
 document.getElementById("btn-calibrate-center").addEventListener("click", () => {
   app.sound.unlock();
   app.vision.calibratePoseCenter();
@@ -953,6 +985,7 @@ function mainLoop(nowMs) {
     }
   } else if (app.currentScreen === "test") {
     app.vision.tick(nowMs);
+    app.demoPlayer.updateAndRender(dt);
     app.dummy.updateAndRender(dt, timeSec);
   } else if (app.currentScreen === "game") {
     if (app.controlMode !== "button") {

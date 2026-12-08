@@ -9,6 +9,7 @@ import { BattleEngine, FLOOR_Y } from "../js/engine/battleEngine.js";
 import { CAPTURE_PRESETS } from "../js/vision/visionManager.js";
 import { PoseVisionProcessor } from "../js/vision/poseVision.js";
 import { MOTION_ICONS, getMotionIconSvg } from "../js/ui/motionIcons.js";
+import { MotionDemoPlayer } from "../js/ui/motionDemoPlayer.js";
 
 const root = process.cwd();
 
@@ -200,36 +201,63 @@ for (const preset of ["upper", "full"]) {
     pose.evaluateLandmarks(makePose(0.36), t, (a) => fired.push(a));
   }
 
-  // 5d. Intentional Fast Punch -> MUST trigger jab ONCE (not spam while held extended!)
-  t += 55;
-  pose.evaluateLandmarks(makePose(0.36, {
-    13: { x: 0.56, y: 0.34 },
-    15: { x: 0.72, y: 0.34, z: -0.35 }
-  }), t, (a) => fired.push(a));
+  // 5d. Intentional One-Arm Side Punch -> MUST trigger jab ONCE (not spam while held!)
   for (let i = 0; i < 10; i++) {
     t += 55;
     pose.evaluateLandmarks(makePose(0.36, {
       13: { x: 0.56, y: 0.34 },
-      15: { x: 0.72, y: 0.34, z: -0.35 }
+      15: { x: 0.72, y: 0.34 }
     }), t, (a) => fired.push(a));
   }
-  assert.deepStrictEqual(fired, ["jab"], `[${preset}] Expected single jab, got: ${fired.join(",")}`);
+  assert.deepStrictEqual(fired, ["jab"], `[${preset}] Expected single side-punch jab, got: ${fired.join(",")}`);
 
   // Return to neutral
   for (let i = 0; i < 6; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
 
-  // 5e. Intentional High Face Guard (elbows bent, hands up near face) -> MUST trigger guard!
+  // 5d-2. Intentional Two-Arm T-Pose -> MUST trigger hadoken ONCE (not jab!)
+  const hadoFired = [];
+  for (let i = 0; i < 10; i++) {
+    t += 55;
+    pose.evaluateLandmarks(makePose(0.36, {
+      13: { x: 0.56, y: 0.34 },
+      15: { x: 0.72, y: 0.34 },
+      14: { x: 0.16, y: 0.34 },
+      16: { x: 0.04, y: 0.34 }
+    }), t, (a) => hadoFired.push(a));
+  }
+  assert.deepStrictEqual(hadoFired, ["hadoken"], `[${preset}] Expected single T-pose hadoken, got: ${hadoFired.join(",")}`);
+
+  // Return to neutral
+  for (let i = 0; i < 6; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
+
+  // 5e. Intentional Chest X-Cross Guard -> MUST trigger guard!
   const guardFired = [];
   for (let i = 0; i < 5; i++) {
     t += 55;
     pose.evaluateLandmarks(makePose(0.36, {
-      13: { x: 0.48, y: 0.44 },
-      14: { x: 0.24, y: 0.44 },
-      15: { x: 0.39, y: 0.28 },
-      16: { x: 0.33, y: 0.28 }
+      13: { x: 0.48, y: 0.45 },
+      14: { x: 0.24, y: 0.45 },
+      15: { x: 0.28, y: 0.38 }, // lWrist crossed past center to right side!
+      16: { x: 0.44, y: 0.38 }  // rWrist crossed past center to left side!
     }), t, (a) => guardFired.push(a));
   }
-  assert(guardFired.includes("guard"), `[${preset}] Intentional high guard failed to trigger`);
+  assert(guardFired.includes("guard"), `[${preset}] Intentional X-cross guard failed to trigger`);
+
+  // Return to neutral
+  for (let i = 0; i < 6; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
+
+  // 5e-2. Intentional Two-Arm Manse Super -> MUST trigger super ONCE (not jump/kick!)
+  const superFired = [];
+  for (let i = 0; i < 8; i++) {
+    t += 55;
+    pose.evaluateLandmarks(makePose(0.36, {
+      13: { x: 0.50, y: 0.20 },
+      15: { x: 0.54, y: 0.06 },
+      14: { x: 0.22, y: 0.20 },
+      16: { x: 0.18, y: 0.06 }
+    }), t, (a) => superFired.push(a));
+  }
+  assert.deepStrictEqual(superFired, ["super"], `[${preset}] Expected single Manse super, got: ${superFired.join(",")}`);
 
   // Return to neutral
   for (let i = 0; i < 6; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
@@ -238,21 +266,24 @@ for (const preset of ["upper", "full"]) {
   const dodgeFired = [];
   for (let i = 0; i < 15; i++) {
     t += 55;
-    // Mirrored X: shifting bodyCenterX negative from 0.36 to 0.19 yields positive offset -> dodgeRight
     pose.evaluateLandmarks(makePose(0.19), t, (a) => dodgeFired.push(a));
   }
   assert.deepStrictEqual(dodgeFired, ["dodgeRight"], `[${preset}] Expected single dodgeRight, got: ${dodgeFired.join(",")}`);
 
-  // 5g. Full-body intentional Knee Kick
-  if (preset === "full") {
-    for (let i = 0; i < 8; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
-    const kickFired = [];
-    for (let i = 0; i < 6; i++) {
-      t += 55;
-      pose.evaluateLandmarks(makePose(0.36, { 25: { x: 0.44, y: 0.56 } }), t, (a) => kickFired.push(a));
+  // 5g. Kick (1.2m: One-Arm Sky Raise | 2.0m: Side/High Leg Kick)
+  for (let i = 0; i < 8; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
+  const kickFired = [];
+  for (let i = 0; i < 6; i++) {
+    t += 55;
+    if (preset === "full") {
+      // Side Taekwondo Kick (ankle swung out sideways + lifted!)
+      pose.evaluateLandmarks(makePose(0.36, { 25: { x: 0.54, y: 0.62 }, 27: { x: 0.68, y: 0.62 } }), t, (a) => kickFired.push(a));
+    } else {
+      // Upper 1.2m One-Arm Sky Raise
+      pose.evaluateLandmarks(makePose(0.36, { 13: { x: 0.50, y: 0.20 }, 15: { x: 0.52, y: 0.06 } }), t, (a) => kickFired.push(a));
     }
-    assert.deepStrictEqual(kickFired, ["kick"], `[full] Expected single knee kick, got: ${kickFired.join(",")}`);
   }
+  assert.deepStrictEqual(kickFired, ["kick"], `[${preset}] Expected single kick, got: ${kickFired.join(",")}`);
   // 5h. Intentional Vertical Jump (shoulders + nose rise together) -> MUST trigger jump ONCE!
   for (let i = 0; i < 8; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
   const jumpFired = [];
@@ -276,6 +307,14 @@ for (const act of ["jab", "kick", "hadoken", "guard", "super", "dodge", "jump"])
   assert(sHand.includes("<svg") && sUpper.includes("<svg") && sFull.includes("<svg"), `Missing SVG for ${act}`);
   assert(sHand !== sUpper && sUpper !== sFull && sHand !== sFull, `Motion icons must differ per preset for ${act}`);
 }
-console.log("   OK (21 distinct preset-specific SVG illustrations verified!)");
+const demo = new MotionDemoPlayer(null);
+for (const p of ["hand", "upper", "full"]) {
+  for (const a of ["jab", "kick", "hadoken", "guard", "super", "dodge", "jump"]) {
+    demo.setTarget(p, a);
+    const m = demo.getMeta();
+    assert(m.title && m.tip, `Missing demo meta for ${p}/${a}`);
+  }
+}
+console.log("   OK (21 distinct SVG illustrations & 21 MotionDemoPlayer videos verified!)");
 
 console.log("ALL VERIFICATION CHECKS PASSED!");
