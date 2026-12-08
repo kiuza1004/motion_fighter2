@@ -26,7 +26,7 @@ export const CAPTURE_PRESETS = {
     name: "스탠드 상반신 (1.2m)",
     shortName: "상반신 1.2m",
     distance: "거치대 1.2m",
-    desc: "PoseLandmarker 상반신 인식: 펀치(약), 하이핸드(강), 양손 장풍(특수), 교차가드, 만세(필살), 상체 회피",
+    desc: "PoseLandmarker 상반신(오감지 차단): 빠른 펀치(약), 한 손 높이 어퍼컷(강), 양손 앞으로 장풍(특수), 얼굴 앞 하이가드, 만세(필살), 중심 이동(회피)",
     standHud: true
   },
   full: {
@@ -34,7 +34,7 @@ export const CAPTURE_PRESETS = {
     name: "스탠드 전신 (2.0m)",
     shortName: "전신 2.0m",
     distance: "거치대 2.0m",
-    desc: "PoseLandmarker 전신 인식: 펀치(약), 실제 발차기(강), 양손 장풍(특수), 교차가드, 만세(필살), 사이드스텝 회피",
+    desc: "PoseLandmarker 전신(오감지 차단): 빠른 펀치(약), 실제 무릎/발차기(강), 양손 앞으로 장풍(특수), 얼굴 앞 하이가드, 만세(필살), 사이드스텝(회피)",
     standHud: true
   }
 };
@@ -161,6 +161,9 @@ export class VisionManager {
       await videoEl.play().catch(() => {});
       this.running = true;
       this.resetStability();
+      if (this.preset !== "hand") {
+        this.poseProcessor.resetCalibration();
+      }
       await this.ensureCurrentModels();
       return true;
     } catch (err) {

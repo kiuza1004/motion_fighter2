@@ -1,11 +1,285 @@
 /**
- * 6종 캐릭터 전용 2D Canvas 렌더러
- * - 가라데(karate), 복싱(boxing), 태권도(taekwondo), 마법사(wizard), 캥거루(kangaroo), 호랑이(tiger)
- * - 캐릭터별 고유 신체 구조(동물형 꼬리/귀/사족 포함)와 각 기술별 맞춤 애니메이션·VFX 구현
+ * MOTION FIGHTER 2 — 사실적·세련된 2D 격투 캐릭터 렌더러 (오리지널 디자인 6종)
+ * - 2-Bone IK 관절 계산 + 해부학적 테이퍼드 세그먼트(근육/의상 볼륨 그라데이션 + 림 라이트 + 잉크 외곽선)
+ * - 가라데(류) / 복싱(아이언) / 태권도(태양) / 마법사(아르카나) / 캥거루(루) / 호랑이(호령)
+ * - 각 캐릭터 체형(인간형/마도사/유대류/맹수 사족)에 맞춘 전용 액션 포즈 및 VFX
  */
 
 import { getCharacterById } from "../config/characters.js";
 
+/* =========================================================================
+ * ANATOMY, SHADING & 2-BONE IK UTILITIES
+ * ========================================================================= */
+function drawRoundedRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+/**
+ * 2-Bone Inverse Kinematics: returns mid-joint (elbow/knee) position
+ * bendDir: +1 or -1 determines knee/elbow bend direction
+ */
+function solveIK(x1, y1, x2, y2, len1, len2, bendDir = 1) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const dist = Math.max(2, Math.min(len1 + len2 - 0.5, Math.hypot(dx, dy)));
+  const a = (len1 * len1 - len2 * len2 + dist * dist) / (2 * dist);
+  const h = Math.sqrt(Math.max(0, len1 * len1 - a * a));
+  const mx = x1 + (a * dx) / dist;
+  const my = y1 + (a * dy) / dist;
+  return {
+    x: mx + (bendDir * (-dy) * h) / dist,
+    y: my + (bendDir * dx * h) / dist
+  };
+}
+
+/**
+ * Sculpted anatomical limb segment with taper, muscle bulge, directional gradient & crisp contour
+ */
+function drawSculptedSegment(ctx, x1, y1, x2, y2, r1, r2, lightCol, baseCol, darkCol, outline = "#161925") {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy);
+  if (len < 1) return;
+  const ang = Math.atan2(dy, dx);
+
+  ctx.save();
+  ctx.translate(x1, y1);
+  ctx.rotate(ang);
+
+  const grad = ctx.createLinearGradient(0, -Math.max(r1, r2), 0, Math.max(r1, r2));
+  grad.addColorStop(0, lightCol);
+  grad.addColorStop(0.45, baseCol);
+  grad.addColorStop(1, darkCol);
+
+  const midBulge = (r1 + r2) * 0.58;
+  ctx.fillStyle = grad;
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 1.8;
+
+  ctx.beginPath();
+  ctx.arc(0, 0, r1, Math.PI * 0.5, Math.PI * 1.5);
+  ctx.quadraticCurveTo(len * 0.42, -midBulge, len, -r2);
+  ctx.arc(len, 0, r2, -Math.PI * 0.5, Math.PI * 0.5);
+  ctx.quadraticCurveTo(len * 0.45, midBulge * 0.92, 0, r1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Subtle specular rim highlight along upper edge
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(len * 0.14, -r1 * 0.65);
+  ctx.quadraticCurveTo(len * 0.48, -midBulge * 0.72, len * 0.84, -r2 * 0.6);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function shadeHex(hex, amount) {
+  const clean = hex.replace("#", "");
+  if (clean.length !== 6) return hex;
+  const num = parseInt(clean, 16);
+  const r = Math.min(255, Math.max(0, (num >> 16) + amount));
+  const g = Math.min(255, Math.max(0, ((num >> 8) & 0xff) + amount));
+  const b = Math.min(255, Math.max(0, (num & 0xff) + amount));
+  return `rgb(${r},${g},${b})`;
+}
+
+function drawRealisticFace(ctx, {
+  skin, skinLight, skinDark, hair, hairLight, eyeColor = "#1a1f2c",
+  headbandColor = null, timeSec = 0, hairStyle = "spiky", intense = false
+}) {
+  // Back hair silhouette
+  ctx.fillStyle = shadeHex(hair, -18);
+  ctx.strokeStyle = "#121520";
+  ctx.lineWidth = 1.6;
+  if (hairStyle === "spiky") {
+    ctx.beginPath();
+    ctx.moveTo(-13, -10);
+    ctx.lineTo(-22, -16);
+    ctx.lineTo(-15, -22);
+    ctx.lineTo(-20, -28);
+    ctx.lineTo(-6, -27);
+    ctx.lineTo(2, -31);
+    ctx.lineTo(12, -23);
+    ctx.lineTo(17, -14);
+    ctx.lineTo(-10, -2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (hairStyle === "swept") {
+    ctx.beginPath();
+    ctx.moveTo(-14, -6);
+    ctx.quadraticCurveTo(-24, -18, -12, -28);
+    ctx.quadraticCurveTo(4, -33, 18, -16);
+    ctx.lineTo(-8, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Sculpted Head & Jawline (not a plain circle!)
+  const faceGrad = ctx.createLinearGradient(-10, -18, 16, 14);
+  faceGrad.addColorStop(0, skinLight);
+  faceGrad.addColorStop(0.55, skin);
+  faceGrad.addColorStop(1, skinDark);
+  ctx.fillStyle = faceGrad;
+  ctx.strokeStyle = "#181a24";
+  ctx.lineWidth = 1.7;
+
+  ctx.beginPath();
+  ctx.moveTo(-11, -16);
+  ctx.quadraticCurveTo(4, -21, 14, -12); // Forehead
+  ctx.lineTo(16, -2);                     // Brow / nose bridge
+  ctx.lineTo(18, 2);                      // Nose tip
+  ctx.lineTo(15, 5);                      // Upper lip
+  ctx.lineTo(14, 13);                     // Chiseled chin
+  ctx.lineTo(2, 16);                      // Jawline
+  ctx.lineTo(-11, 10);                    // Back jaw
+  ctx.quadraticCurveTo(-16, -2, -11, -16);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Cheekbone shadow & Ear
+  ctx.fillStyle = "rgba(0,0,0,0.14)";
+  ctx.beginPath();
+  ctx.moveTo(-4, 4); ctx.lineTo(8, 7); ctx.lineTo(2, 14); ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = skin;
+  ctx.strokeStyle = "#181a24";
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.ellipse(-8, 1, 3.5, 5.5, -0.15, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+
+  // Expressive Eye + Determined Eyebrow + Nose shadow + Mouth
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.moveTo(4, -4); ctx.lineTo(13, -4.5); ctx.lineTo(12, -1); ctx.lineTo(5, -1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = eyeColor;
+  ctx.beginPath();
+  ctx.arc(9.5, -2.8, 2.1, 0, Math.PI * 2);
+  ctx.fill();
+  // Specular eye catchlight
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(10.2, -3.8, 1.1, 1.1);
+
+  // Sharp angled brow
+  ctx.strokeStyle = "#14161e";
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(3, -8.5);
+  ctx.lineTo(14.5, -5.8);
+  ctx.stroke();
+
+  // Mouth (clenched / battle shout)
+  ctx.strokeStyle = "#5c2d24";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  if (intense) {
+    ctx.fillStyle = "#4d1414";
+    ctx.ellipse(10.5, 9, 4.2, 2.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    ctx.moveTo(6.5, 9.5);
+    ctx.lineTo(13.5, 9);
+    ctx.stroke();
+  }
+
+  // Front Hair Layers
+  ctx.fillStyle = hair;
+  ctx.strokeStyle = "#121520";
+  ctx.lineWidth = 1.4;
+  if (hairStyle === "flatTop") {
+    ctx.beginPath();
+    ctx.moveTo(-14, -8);
+    ctx.lineTo(-15, -21);
+    ctx.lineTo(14, -22);
+    ctx.lineTo(15, -13);
+    ctx.lineTo(-4, -12);
+    ctx.lineTo(-10, -2);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+  } else if (hairStyle === "spiky" || hairStyle === "swept") {
+    ctx.beginPath();
+    ctx.moveTo(-13, -10);
+    ctx.lineTo(-10, -23);
+    ctx.lineTo(2, -26);
+    ctx.lineTo(15, -19);
+    ctx.lineTo(16, -12);
+    ctx.lineTo(7, -14);
+    ctx.lineTo(2, -9);
+    ctx.lineTo(-4, -13);
+    ctx.lineTo(-10, -3);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+
+    // Hair highlight streak
+    ctx.strokeStyle = hairLight;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-6, -21);
+    ctx.quadraticCurveTo(3, -22, 10, -17);
+    ctx.stroke();
+  }
+
+  // Flowing Headband (Karate)
+  if (headbandColor) {
+    const wave1 = Math.sin(timeSec * 12) * 8;
+    const wave2 = Math.cos(timeSec * 14) * 7;
+    ctx.strokeStyle = shadeHex(headbandColor, -35);
+    ctx.lineWidth = 6;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-12, -13);
+    ctx.quadraticCurveTo(-29, -15 + wave1, -46, -5 + wave1);
+    ctx.stroke();
+
+    ctx.strokeStyle = headbandColor;
+    ctx.lineWidth = 4.2;
+    ctx.beginPath();
+    ctx.moveTo(-12, -13);
+    ctx.quadraticCurveTo(-28, -14 + wave1, -45, -6 + wave1);
+    ctx.moveTo(-12, -11);
+    ctx.quadraticCurveTo(-25, -3 + wave2, -38, 7 + wave2);
+    ctx.stroke();
+
+    // Forehead band
+    const bGrad = ctx.createLinearGradient(0, -17, 0, -10);
+    bGrad.addColorStop(0, shadeHex(headbandColor, 28));
+    bGrad.addColorStop(1, shadeHex(headbandColor, -30));
+    ctx.fillStyle = bGrad;
+    ctx.strokeStyle = "#161820";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-14, -15.5);
+    ctx.lineTo(15.5, -14.5);
+    ctx.lineTo(15.5, -9.5);
+    ctx.lineTo(-14, -10.5);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+  }
+}
+
+/* =========================================================================
+ * MAIN DISPATCHER
+ * ========================================================================= */
 export function drawFighterCharacter(ctx, f, timeSec) {
   const charDef = getCharacterById(f.charId);
   const pal = f.useAltPalette ? charDef.altPalette : charDef.palette;
@@ -13,33 +287,33 @@ export function drawFighterCharacter(ctx, f, timeSec) {
   ctx.save();
   ctx.translate(f.x, f.y);
 
-  // Player / Team / Slot Badge above fighter (unflipped)
   if (f.label) {
     drawPlayerBadge(ctx, f);
   }
 
-  // Ground shadow
+  // Soft Volumetric Ground Shadow
   ctx.save();
-  const shadowScale = f.state === "Attack" && (f.moveType === "super" || f.moveType === "kick") ? 0.85 : 1;
-  ctx.fillStyle = "rgba(0, 0, 0, 0.44)";
+  const isAirborne = f.state === "Attack" && (f.moveType === "super" || f.moveType === "kick");
+  const shScale = isAirborne ? 0.82 : 1;
+  const shGrad = ctx.createRadialGradient(0, 4, 4, 0, 4, 48 * shScale);
+  shGrad.addColorStop(0, "rgba(0, 0, 0, 0.56)");
+  shGrad.addColorStop(0.7, "rgba(0, 0, 0, 0.25)");
+  shGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = shGrad;
   ctx.beginPath();
-  ctx.ellipse(0, 4, 44 * shadowScale, 11 * shadowScale, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 4, 48 * shScale, 12 * shScale, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
-  // Facing flip (+1 faces right, -1 faces left)
   ctx.scale(f.facing, 1);
 
-  // Super Aura or Telegraph Warning Ring
   drawAuraAndTelegraph(ctx, f, pal, timeSec);
 
-  // Blink teleport alpha for Wizard Dodge
   if (charDef.archetype === "wizard" && f.state === "Dodge") {
     const p = f.stateProgress || 0;
-    ctx.globalAlpha = 0.25 + Math.abs(p - 0.5) * 1.4;
+    ctx.globalAlpha = 0.22 + Math.abs(p - 0.5) * 1.45;
   }
 
-  // Dispatch to archetype-specific body & move renderer
   switch (charDef.archetype) {
     case "boxing":
       drawBoxer(ctx, f, pal, timeSec);
@@ -62,7 +336,6 @@ export function drawFighterCharacter(ctx, f, timeSec) {
       break;
   }
 
-  // Guard Shield VFX (customized for wizard vs martial vs beast)
   if (f.state === "Guard") {
     drawGuardShield(ctx, charDef.archetype, pal, timeSec);
   }
@@ -72,7 +345,7 @@ export function drawFighterCharacter(ctx, f, timeSec) {
 
 function drawPlayerBadge(ctx, f) {
   ctx.save();
-  const y = -182;
+  const y = -188;
   const badgeColor =
     f.team === "red" ? "#ff4757" :
     f.team === "blue" ? "#1e90ff" :
@@ -81,8 +354,8 @@ function drawPlayerBadge(ctx, f) {
   ctx.font = "900 13px sans-serif";
   ctx.textAlign = "center";
   const text = f.label;
-  const w = Math.max(44, ctx.measureText(text).width + 14);
-  ctx.fillStyle = "rgba(10, 14, 28, 0.85)";
+  const w = Math.max(46, ctx.measureText(text).width + 16);
+  ctx.fillStyle = "rgba(10, 14, 28, 0.88)";
   ctx.strokeStyle = badgeColor;
   ctx.lineWidth = 2;
   drawRoundedRect(ctx, -w / 2, y - 14, w, 20, 6);
@@ -92,7 +365,6 @@ function drawPlayerBadge(ctx, f) {
   ctx.fillStyle = badgeColor;
   ctx.fillText(text, 0, y);
 
-  // Downward pointer triangle
   ctx.beginPath();
   ctx.moveTo(-5, y + 7);
   ctx.lineTo(5, y + 7);
@@ -105,21 +377,21 @@ function drawPlayerBadge(ctx, f) {
 function drawAuraAndTelegraph(ctx, f, pal, timeSec) {
   if (f.state === "Attack" && f.moveType === "super") {
     const pulse = 1 + Math.sin(timeSec * 30) * 0.14;
-    const grad = ctx.createRadialGradient(0, -72, 10, 0, -72, 98 * pulse);
-    grad.addColorStop(0, "rgba(255, 242, 0, 0.72)");
+    const grad = ctx.createRadialGradient(0, -76, 10, 0, -76, 104 * pulse);
+    grad.addColorStop(0, "rgba(255, 246, 160, 0.78)");
     grad.addColorStop(0.5, `${pal.superColor}66`);
     grad.addColorStop(1, "rgba(255, 71, 87, 0)");
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(0, -72, 98 * pulse, 0, Math.PI * 2);
+    ctx.arc(0, -76, 104 * pulse, 0, Math.PI * 2);
     ctx.fill();
   } else if (f.telegraphTimer > 0) {
     const flash = 0.55 + Math.sin(timeSec * 44) * 0.45;
-    const ringR = 30 + (f.telegraphTimer / 0.45) * 65;
+    const ringR = 30 + (f.telegraphTimer / 0.45) * 68;
     ctx.strokeStyle = `rgba(255, 45, 65, ${flash})`;
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.arc(0, -75, ringR, 0, Math.PI * 2);
+    ctx.arc(0, -78, ringR, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.save();
@@ -129,8 +401,8 @@ function drawAuraAndTelegraph(ctx, f, pal, timeSec) {
     ctx.lineWidth = 3;
     ctx.font = "900 32px sans-serif";
     ctx.textAlign = "center";
-    ctx.strokeText("!", 0, -158);
-    ctx.fillText("!", 0, -158);
+    ctx.strokeText("!", 0, -162);
+    ctx.fillText("!", 0, -162);
     ctx.restore();
   }
 }
@@ -138,7 +410,6 @@ function drawAuraAndTelegraph(ctx, f, pal, timeSec) {
 function drawGuardShield(ctx, archetype, pal, timeSec) {
   ctx.save();
   if (archetype === "wizard") {
-    // Hexagonal Arcane Rune Barrier
     const pulse = 1 + Math.sin(timeSec * 14) * 0.05;
     ctx.strokeStyle = "#a29bfe";
     ctx.fillStyle = "rgba(108, 92, 231, 0.34)";
@@ -146,8 +417,8 @@ function drawGuardShield(ctx, archetype, pal, timeSec) {
     ctx.beginPath();
     for (let i = 0; i < 6; i++) {
       const a = (i * Math.PI) / 3 + timeSec * 0.5;
-      const rx = 32 + Math.cos(a) * 44 * pulse;
-      const ry = -84 + Math.sin(a) * 44 * pulse;
+      const rx = 34 + Math.cos(a) * 46 * pulse;
+      const ry = -88 + Math.sin(a) * 46 * pulse;
       if (i === 0) ctx.moveTo(rx, ry);
       else ctx.lineTo(rx, ry);
     }
@@ -155,188 +426,292 @@ function drawGuardShield(ctx, archetype, pal, timeSec) {
     ctx.fill();
     ctx.stroke();
   } else {
-    const shieldGrad = ctx.createRadialGradient(34, -82, 6, 34, -82, 54);
+    const shieldGrad = ctx.createRadialGradient(34, -84, 6, 34, -84, 56);
     shieldGrad.addColorStop(0, "rgba(112, 161, 255, 0.12)");
-    shieldGrad.addColorStop(0.75, "rgba(30, 144, 255, 0.48)");
+    shieldGrad.addColorStop(0.75, "rgba(30, 144, 255, 0.46)");
     shieldGrad.addColorStop(1, "rgba(0, 210, 255, 0.85)");
     ctx.fillStyle = shieldGrad;
     ctx.strokeStyle = "#70a1ff";
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(28, -82, 48, -Math.PI * 0.45, Math.PI * 0.45);
+    ctx.arc(30, -84, 50, -Math.PI * 0.45, Math.PI * 0.45);
     ctx.stroke();
     ctx.fill();
   }
   ctx.restore();
 }
 
+function drawLeatherBoxingGlove(ctx, x, y, color, cuff, r) {
+  ctx.save();
+  ctx.translate(x, y);
+  // Taped wrist cuff
+  ctx.fillStyle = "#f1f2f6";
+  ctx.strokeStyle = "#161925";
+  ctx.lineWidth = 1.6;
+  drawRoundedRect(ctx, -r - 5, -r * 0.48, 9, r * 0.96, 3);
+  ctx.fill(); ctx.stroke();
+
+  // Main glossy padded glove
+  const g = ctx.createRadialGradient(r * 0.2, -r * 0.3, r * 0.15, 0, 0, r * 1.15);
+  g.addColorStop(0, shadeHex(color, 52));
+  g.addColorStop(0.55, color);
+  g.addColorStop(1, shadeHex(color, -55));
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.ellipse(2, 0, r * 1.08, r * 0.92, 0, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+
+  // Thumb tuck contour
+  ctx.fillStyle = shadeHex(color, -20);
+  ctx.beginPath();
+  ctx.ellipse(2, r * 0.56, r * 0.56, r * 0.34, -0.15, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+
+  // Gloss specular crescent
+  ctx.fillStyle = "rgba(255,255,255,0.42)";
+  ctx.beginPath();
+  ctx.ellipse(r * 0.24, -r * 0.36, r * 0.38, r * 0.18, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Gold/Accent cuff stripe
+  ctx.fillStyle = cuff;
+  ctx.fillRect(-r - 3, -r * 0.4, 4, r * 0.8);
+  ctx.restore();
+}
+
+function drawMartialGlove(ctx, x, y, color, skin) {
+  ctx.save();
+  ctx.translate(x, y);
+  // Fingerless MMA/Karate fighting glove
+  const g = ctx.createRadialGradient(2, -3, 2, 0, 0, 11);
+  g.addColorStop(0, shadeHex(color, 40));
+  g.addColorStop(0.65, color);
+  g.addColorStop(1, shadeHex(color, -45));
+  ctx.fillStyle = g;
+  ctx.strokeStyle = "#161925";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.ellipse(1, 0, 10.5, 9, 0, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+  // Knuckle highlight
+  ctx.fillStyle = skin;
+  ctx.beginPath();
+  ctx.arc(7, 2, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawBareFoot(ctx, x, y, skin, skinDark, angle = 0) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  const g = ctx.createLinearGradient(0, -6, 0, 5);
+  g.addColorStop(0, skin);
+  g.addColorStop(1, skinDark);
+  ctx.fillStyle = g;
+  ctx.strokeStyle = "#161925";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(-8, -5);
+  ctx.quadraticCurveTo(4, -7, 15, -1);
+  ctx.quadraticCurveTo(16, 4, 10, 4);
+  ctx.lineTo(-9, 4);
+  ctx.quadraticCurveTo(-12, 0, -8, -5);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
 /* =========================================================================
- * 1. KARATE (류 — 정통 가라데 무도가)
+ * 1. KARATE (류 — 근육질 정통 가라데 무도가, 도복 주름·검은띠·머리띠)
  * ========================================================================= */
 function drawKarate(ctx, f, pal, timeSec) {
-  const breath = Math.sin(timeSec * 5 + f.slotIndex) * 3;
+  const breath = Math.sin(timeSec * 5 + f.slotIndex) * 2.8;
   const p = f.stateProgress || 0;
-  let torsoLean = 0.06;
-  let hipY = -66 + breath * 0.5;
-  let fHand = { x: 26, y: -96 + breath };
-  let bHand = { x: -16, y: -92 + breath };
-  let fFoot = { x: 24, y: 0 };
-  let bFoot = { x: -26, y: 0 };
-  let headOff = { x: 4, y: -128 + breath * 0.6 };
+  let torsoLean = 0.07;
+  let hipY = -72 + breath * 0.4;
+  let fHand = { x: 28, y: -106 + breath };
+  let bHand = { x: -16, y: -102 + breath };
+  let fFoot = { x: 28, y: -4 };
+  let bFoot = { x: -28, y: -4 };
+  let headOff = { x: 4, y: -140 + breath * 0.5 };
 
   if (f.state === "Attack") {
     if (f.moveType === "jab") {
       const ext = p < 0.28 ? p / 0.28 : (p < 0.62 ? 1 : 1 - (p - 0.62) / 0.38);
-      torsoLean = 0.22 * ext;
-      fHand = { x: 26 + 56 * ext, y: -102 };
-      bHand = { x: -24, y: -94 };
-      fFoot = { x: 34, y: 0 };
+      torsoLean = 0.24 * ext;
+      fHand = { x: 28 + 60 * ext, y: -112 };
+      bHand = { x: -24, y: -102 };
+      fFoot = { x: 36, y: -4 };
     } else if (f.moveType === "kick") {
       const ext = p < 0.32 ? p / 0.32 : (p < 0.66 ? 1 : 1 - (p - 0.66) / 0.34);
       torsoLean = -0.34 * ext;
-      hipY = -72;
-      fFoot = { x: 24 + 68 * ext, y: -88 * ext };
-      bFoot = { x: -16, y: 0 };
-      fHand = { x: -22, y: -96 };
-      bHand = { x: 14, y: -84 };
-      headOff = { x: -16 * ext, y: -124 };
+      hipY = -78;
+      fFoot = { x: 26 + 72 * ext, y: -98 * ext };
+      bFoot = { x: -16, y: -4 };
+      fHand = { x: -22, y: -106 };
+      bHand = { x: 14, y: -92 };
+      headOff = { x: -18 * ext, y: -136 };
     } else if (f.moveType === "hadoken") {
       const push = p < 0.4 ? -1 + (p / 0.4) * 0.2 : Math.min(1, (p - 0.4) / 0.22);
       torsoLean = push > 0 ? 0.28 : -0.1;
-      fHand = { x: push > 0 ? 58 : -16, y: -90 };
-      bHand = { x: push > 0 ? 50 : -24, y: -82 };
-      fFoot = { x: 34, y: 0 };
-      bFoot = { x: -32, y: 0 };
+      fHand = { x: push > 0 ? 62 : -18, y: -100 };
+      bHand = { x: push > 0 ? 52 : -26, y: -92 };
+      fFoot = { x: 36, y: -4 };
+      bFoot = { x: -34, y: -4 };
       if (p < 0.55) {
-        ctx.fillStyle = `${pal.energy}cc`;
-        ctx.beginPath();
-        ctx.arc(fHand.x + 6, fHand.y + 4, 14 + p * 12, 0, Math.PI * 2);
-        ctx.fill();
+        const eg = ctx.createRadialGradient(fHand.x + 6, fHand.y + 4, 2, fHand.x + 6, fHand.y + 4, 16 + p * 14);
+        eg.addColorStop(0, "#fff");
+        eg.addColorStop(0.5, pal.energy);
+        eg.addColorStop(1, "rgba(0,210,255,0)");
+        ctx.fillStyle = eg;
+        ctx.beginPath(); ctx.arc(fHand.x + 6, fHand.y + 4, 16 + p * 14, 0, Math.PI * 2); ctx.fill();
       }
     } else if (f.moveType === "super") {
       const blast = p > 0.32;
       torsoLean = blast ? 0.35 : -0.18;
-      fHand = { x: blast ? 66 : -20, y: -94 };
-      bHand = { x: blast ? 58 : -28, y: -84 };
-      fFoot = { x: 40, y: 0 };
-      bFoot = { x: -38, y: 0 };
-      headOff = { x: blast ? 16 : -6, y: -124 };
+      fHand = { x: blast ? 70 : -22, y: -104 };
+      bHand = { x: blast ? 60 : -30, y: -94 };
+      fFoot = { x: 42, y: -4 };
+      bFoot = { x: -40, y: -4 };
+      headOff = { x: blast ? 16 : -6, y: -136 };
     }
   } else if (f.state === "Guard") {
-    torsoLean = -0.14; hipY = -60;
-    fHand = { x: 22, y: -108 }; bHand = { x: 14, y: -92 };
-    fFoot = { x: 18, y: 0 }; bFoot = { x: -30, y: 0 };
+    torsoLean = -0.12; hipY = -66;
+    fHand = { x: 24, y: -118 }; bHand = { x: 14, y: -102 };
+    fFoot = { x: 20, y: -4 }; bFoot = { x: -32, y: -4 };
   } else if (f.state === "Dodge") {
     const dashDir = f.dodgeDir * f.facing;
-    torsoLean = dashDir * 0.38; hipY = -52;
-    fHand = { x: 30, y: -74 }; bHand = { x: -24, y: -78 };
-    fFoot = { x: 36, y: -6 }; bFoot = { x: -38, y: 0 };
-    headOff = { x: dashDir * 14, y: -112 };
+    torsoLean = dashDir * 0.36; hipY = -58;
+    fHand = { x: 30, y: -86 }; bHand = { x: -24, y: -88 };
+    fFoot = { x: 38, y: -8 }; bFoot = { x: -40, y: -4 };
+    headOff = { x: dashDir * 14, y: -124 };
   } else if (f.state === "Hitstun") {
-    torsoLean = -0.42; hipY = -66;
-    fHand = { x: -10, y: -118 }; bHand = { x: -30, y: -100 };
-    fFoot = { x: 14, y: -8 }; bFoot = { x: -24, y: 0 };
-    headOff = { x: -20, y: -120 };
+    torsoLean = -0.4; hipY = -72;
+    fHand = { x: -10, y: -124 }; bHand = { x: -30, y: -106 };
+    headOff = { x: -20, y: -132 };
   } else if (f.state === "KO") {
-    ctx.translate(0, -14);
-    ctx.rotate(-Math.PI * 0.48);
-    torsoLean = 0;
+    ctx.translate(0, -14); ctx.rotate(-Math.PI * 0.48); torsoLean = 0;
   }
 
   const isTeleFlash = f.telegraphTimer > 0 && Math.sin(timeSec * 45) > 0;
-  const giColor = isTeleFlash ? "#ff6b6b" : pal.primary;
-  const giShade = isTeleFlash ? "#ff3838" : pal.secondary;
-  const skinColor = f.state === "Hitstun" && Math.sin(timeSec * 60) > 0 ? "#ffffff" : pal.skin;
+  const giBase = isTeleFlash ? "#ff6b6b" : pal.primary;
+  const giLight = shadeHex(giBase, 24);
+  const giDark = isTeleFlash ? "#c0392b" : pal.secondary;
+  const skin = f.state === "Hitstun" && Math.sin(timeSec * 60) > 0 ? "#ffffff" : pal.skin;
+  const skinLight = shadeHex(skin, 26);
+  const skinDark = shadeHex(skin, -36);
 
-  drawHumanoidLimb(ctx, -6, hipY, (bFoot.x - 10) * 0.6, hipY * 0.5, bFoot.x, bFoot.y - 6, giShade, 18);
-  ctx.fillStyle = skinColor;
-  ctx.beginPath(); ctx.ellipse(bFoot.x + 4, bFoot.y - 4, 11, 5, 0, 0, Math.PI * 2); ctx.fill();
+  // Back Leg (2-Bone IK!)
+  const bKnee = solveIK(-8, hipY, bFoot.x, bFoot.y, 40, 38, -1);
+  drawSculptedSegment(ctx, -8, hipY, bKnee.x, bKnee.y, 12, 9.5, giBase, giDark, shadeHex(giDark, -24));
+  drawSculptedSegment(ctx, bKnee.x, bKnee.y, bFoot.x, bFoot.y - 4, 9.5, 7.5, giBase, giDark, shadeHex(giDark, -28));
+  drawBareFoot(ctx, bFoot.x, bFoot.y, skin, skinDark);
 
-  drawHumanoidLimb(ctx, -4, hipY - 42, (bHand.x - 8) * 0.55, (hipY - 42 + bHand.y) * 0.5 + 8, bHand.x, bHand.y, skinColor, 13);
-  ctx.fillStyle = pal.glove;
-  ctx.beginPath(); ctx.arc(bHand.x, bHand.y, 9, 0, Math.PI * 2); ctx.fill();
+  // Back Arm (2-Bone IK!)
+  const bSh = { x: -8, y: hipY - 46 };
+  const bEl = solveIK(bSh.x, bSh.y, bHand.x, bHand.y, 28, 28, 1);
+  drawSculptedSegment(ctx, bSh.x, bSh.y, bEl.x, bEl.y, 9, 7.5, skinLight, skin, skinDark);
+  drawSculptedSegment(ctx, bEl.x, bEl.y, bHand.x, bHand.y, 7.5, 6.2, skinLight, skin, skinDark);
+  drawMartialGlove(ctx, bHand.x, bHand.y, pal.glove, skin);
 
-  drawHumanoidLimb(ctx, 8, hipY, (fFoot.x + 14) * 0.55, (hipY + fFoot.y) * 0.52, fFoot.x, fFoot.y - 6, giColor, 19);
-  ctx.fillStyle = skinColor;
-  ctx.beginPath(); ctx.ellipse(fFoot.x + 5, fFoot.y - 5, 12, 6, f.moveType === "kick" ? -0.35 : 0, 0, Math.PI * 2); ctx.fill();
+  // Front Leg (2-Bone IK!)
+  const fKnee = solveIK(8, hipY, fFoot.x, fFoot.y, 41, 39, -1);
+  drawSculptedSegment(ctx, 8, hipY, fKnee.x, fKnee.y, 13, 10.5, giLight, giBase, giDark);
+  drawSculptedSegment(ctx, fKnee.x, fKnee.y, fFoot.x, fFoot.y - 4, 10.5, 8, giLight, giBase, giDark);
+  drawBareFoot(ctx, fFoot.x, fFoot.y, skin, skinDark, f.moveType === "kick" ? -0.35 : 0);
 
-  // Gi Torso
+  // Sculpted Gi Torso (Broad athletic shoulders + folds + knotted black belt)
   ctx.save();
   ctx.translate(0, hipY);
   ctx.rotate(torsoLean);
-  ctx.fillStyle = giColor;
-  ctx.strokeStyle = "rgba(0,0,0,0.35)";
-  ctx.lineWidth = 2;
+  const tGrad = ctx.createLinearGradient(-22, -52, 24, 6);
+  tGrad.addColorStop(0, giLight);
+  tGrad.addColorStop(0.55, giBase);
+  tGrad.addColorStop(1, giDark);
+  ctx.fillStyle = tGrad;
+  ctx.strokeStyle = "#161925";
+  ctx.lineWidth = 1.8;
   ctx.beginPath();
-  ctx.moveTo(-20, 4); ctx.lineTo(-22, -48); ctx.lineTo(22, -48); ctx.lineTo(20, 4);
-  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.moveTo(-18, 8);
+  ctx.lineTo(-24, -52);
+  ctx.quadraticCurveTo(0, -58, 24, -52);
+  ctx.lineTo(19, 8);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
 
-  ctx.fillStyle = skinColor;
-  ctx.beginPath(); ctx.moveTo(-7, -48); ctx.lineTo(10, -48); ctx.lineTo(4, -26); ctx.closePath(); ctx.fill();
-
-  ctx.strokeStyle = giShade; ctx.lineWidth = 4;
+  // Exposed Sculpted Chest V-neck
+  const chGrad = ctx.createLinearGradient(-4, -52, 10, -24);
+  chGrad.addColorStop(0, skinLight);
+  chGrad.addColorStop(1, skinDark);
+  ctx.fillStyle = chGrad;
   ctx.beginPath();
-  ctx.moveTo(-8, -48); ctx.lineTo(6, -14);
-  ctx.moveTo(11, -48); ctx.lineTo(1, -24);
-  ctx.stroke();
+  ctx.moveTo(-7, -52); ctx.lineTo(11, -52); ctx.lineTo(4, -24); ctx.closePath();
+  ctx.fill();
 
-  // Black belt
-  ctx.fillStyle = "#11131a";
-  ctx.fillRect(-21, -8, 42, 9);
-  const beltWave = Math.sin(timeSec * 9) * 5;
-  ctx.strokeStyle = "#11131a"; ctx.lineWidth = 5;
+  // Crisp Gi Lapel Collar & Fabric Folds
+  ctx.strokeStyle = "#161925"; ctx.lineWidth = 2;
+  ctx.fillStyle = giLight;
   ctx.beginPath();
-  ctx.moveTo(6, -2); ctx.quadraticCurveTo(14 + beltWave, 14, 18 + beltWave, 24);
-  ctx.moveTo(0, -2); ctx.quadraticCurveTo(-8 + beltWave * 0.6, 16, -6 + beltWave, 26);
+  ctx.moveTo(-12, -52); ctx.lineTo(-5, -52); ctx.lineTo(8, -12); ctx.lineTo(1, -12); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+
+  // Obi Black Belt + Knot + Fluttering Ends
+  const bWave = Math.sin(timeSec * 9.5) * 6;
+  ctx.fillStyle = "#1a1d29";
+  ctx.strokeStyle = "#090b10";
+  ctx.lineWidth = 1.6;
+  drawRoundedRect(ctx, -20, -10, 40, 10, 3);
+  ctx.fill(); ctx.stroke();
+  // Knot
+  ctx.beginPath(); ctx.ellipse(4, -5, 6.5, 5.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = "#1a1d29"; ctx.lineWidth = 5.5; ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(6, -1); ctx.quadraticCurveTo(16 + bWave, 15, 20 + bWave, 27);
+  ctx.moveTo(1, -1); ctx.quadraticCurveTo(-7 + bWave * 0.6, 17, -4 + bWave, 29);
   ctx.stroke();
   ctx.restore();
 
-  // Head + Headband
+  // Sculpted Realistic Head + Headband
   ctx.save();
   ctx.translate(headOff.x, headOff.y);
-  ctx.fillStyle = pal.hair;
-  ctx.beginPath(); ctx.arc(-1, -4, 18, Math.PI * 0.85, Math.PI * 2.15); ctx.fill();
-  ctx.fillStyle = skinColor;
-  ctx.beginPath(); ctx.arc(1, 0, 15, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "#111"; ctx.fillRect(6, -3, 4, 3);
-  ctx.strokeStyle = "#111"; ctx.lineWidth = 2.2;
-  ctx.beginPath(); ctx.moveTo(4, -6); ctx.lineTo(12, -4); ctx.stroke();
-
-  ctx.fillStyle = pal.accent;
-  ctx.fillRect(-15, -12, 31, 6);
-  const wave1 = Math.sin(timeSec * 11) * 7;
-  const wave2 = Math.cos(timeSec * 13) * 6;
-  ctx.strokeStyle = pal.accent; ctx.lineWidth = 4.5;
-  ctx.beginPath();
-  ctx.moveTo(-14, -9); ctx.quadraticCurveTo(-28, -12 + wave1, -40, -4 + wave1);
-  ctx.moveTo(-14, -8); ctx.quadraticCurveTo(-26, -3 + wave2, -36, 6 + wave2);
-  ctx.stroke();
+  drawRealisticFace(ctx, {
+    skin, skinLight, skinDark,
+    hair: pal.hair, hairLight: shadeHex(pal.hair, 45),
+    headbandColor: pal.accent, timeSec, hairStyle: "spiky",
+    intense: f.state === "Attack"
+  });
   ctx.restore();
 
-  // Front Arm
-  drawHumanoidLimb(ctx, 8, hipY - 40, (fHand.x + 8) * 0.55, (hipY - 40 + fHand.y) * 0.5 + 6, fHand.x, fHand.y, skinColor, 14);
-  ctx.fillStyle = pal.glove;
-  ctx.beginPath(); ctx.arc(fHand.x, fHand.y, 10.5, 0, Math.PI * 2); ctx.fill();
+  // Front Muscular Arm (2-Bone IK + Deltoid Cap)
+  const fSh = { x: 10, y: hipY - 45 };
+  const fEl = solveIK(fSh.x, fSh.y, fHand.x, fHand.y, 29, 29, 1);
+  // Torn Gi Sleeve shoulder cap
+  ctx.fillStyle = giBase; ctx.strokeStyle = "#161925"; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.ellipse(fSh.x, fSh.y, 11, 9, 0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  drawSculptedSegment(ctx, fSh.x, fSh.y, fEl.x, fEl.y, 9.5, 8, skinLight, skin, skinDark);
+  drawSculptedSegment(ctx, fEl.x, fEl.y, fHand.x, fHand.y, 8, 6.6, skinLight, skin, skinDark);
+  drawMartialGlove(ctx, fHand.x, fHand.y, pal.glove, skin);
 
-  // VFX
+  // Karate Attack VFX
   if (f.state === "Attack" && p > 0.22 && p < 0.78) {
     if (f.moveType === "jab") {
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.85)"; ctx.lineWidth = 4;
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.9)"; ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(fHand.x - 42, fHand.y - 6); ctx.lineTo(fHand.x + 14, fHand.y);
-      ctx.moveTo(fHand.x - 36, fHand.y + 8); ctx.lineTo(fHand.x + 8, fHand.y + 4);
+      ctx.moveTo(fHand.x - 46, fHand.y - 6); ctx.lineTo(fHand.x + 18, fHand.y);
+      ctx.moveTo(fHand.x - 38, fHand.y + 8); ctx.lineTo(fHand.x + 12, fHand.y + 4);
       ctx.stroke();
     } else if (f.moveType === "kick") {
-      ctx.strokeStyle = "rgba(255, 211, 42, 0.88)"; ctx.lineWidth = 6;
-      ctx.beginPath(); ctx.arc(10, -68, 78, -0.75, 0.35); ctx.stroke();
+      ctx.strokeStyle = "rgba(255, 211, 42, 0.9)"; ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.arc(10, -76, 82, -0.78, 0.38); ctx.stroke();
     } else if (f.moveType === "super" && p > 0.34) {
-      const beamW = 380 * Math.min(1, (p - 0.34) / 0.22);
-      const beamH = 44 + Math.sin(timeSec * 50) * 8;
+      const beamW = 390 * Math.min(1, (p - 0.34) / 0.22);
+      const beamH = 46 + Math.sin(timeSec * 50) * 8;
       const bGrad = ctx.createLinearGradient(fHand.x, fHand.y - beamH, fHand.x, fHand.y + beamH);
       bGrad.addColorStop(0, "rgba(255, 71, 87, 0)");
-      bGrad.addColorStop(0.22, "rgba(255, 165, 2, 0.92)");
+      bGrad.addColorStop(0.22, "rgba(255, 165, 2, 0.94)");
       bGrad.addColorStop(0.5, "#ffffff");
-      bGrad.addColorStop(0.78, "rgba(255, 165, 2, 0.92)");
+      bGrad.addColorStop(0.78, "rgba(255, 165, 2, 0.94)");
       bGrad.addColorStop(1, "rgba(255, 71, 87, 0)");
       ctx.fillStyle = bGrad;
       ctx.fillRect(fHand.x + 6, fHand.y - beamH, beamW, beamH * 2);
@@ -347,168 +722,203 @@ function drawKarate(ctx, f, pal, timeSec) {
 }
 
 /* =========================================================================
- * 2. BOXING (아이언 — 리듬감 풋워크, 원투잽, 어퍼컷, 메테오 연타 러시)
+ * 2. BOXING (아이언 — 헤비급 챔피언, 해부학적 근육·광택 가죽 글러브·어퍼컷·연타)
  * ========================================================================= */
 function drawBoxer(ctx, f, pal, timeSec) {
   const bounce = Math.abs(Math.sin(timeSec * 9 + f.slotIndex)) * 6;
   const p = f.stateProgress || 0;
   let torsoLean = 0.14;
-  let hipY = -66 - bounce * 0.4;
-  let fHand = { x: 24, y: -112 - bounce * 0.5 };
-  let bHand = { x: 6, y: -108 - bounce * 0.5 };
-  let fFoot = { x: 26, y: 0 };
-  let bFoot = { x: -24, y: 0 };
-  let headOff = { x: 8, y: -128 - bounce * 0.4 };
+  let hipY = -72 - bounce * 0.4;
+  let fHand = { x: 28, y: -122 - bounce * 0.5 };
+  let bHand = { x: 8, y: -116 - bounce * 0.5 };
+  let fFoot = { x: 28, y: -4 };
+  let bFoot = { x: -26, y: -4 };
+  let headOff = { x: 8, y: -140 - bounce * 0.4 };
 
   if (f.state === "Attack") {
     if (f.moveType === "jab") {
-      // Rapid 1-2 alternating punch!
       const isSecond = p > 0.45;
       const ext = Math.sin((isSecond ? (p - 0.45) / 0.55 : p / 0.45) * Math.PI);
       torsoLean = 0.28 * ext;
       if (!isSecond) {
-        fHand = { x: 24 + 62 * ext, y: -108 };
-        bHand = { x: 4, y: -112 };
+        fHand = { x: 28 + 66 * ext, y: -118 };
+        bHand = { x: 6, y: -120 };
       } else {
-        fHand = { x: 14, y: -112 };
-        bHand = { x: 16 + 68 * ext, y: -104 };
+        fHand = { x: 14, y: -120 };
+        bHand = { x: 18 + 72 * ext, y: -112 };
       }
     } else if (f.moveType === "kick") {
-      // Explosive Dragon Uppercut!
       const rise = p < 0.35 ? 0 : Math.min(1, (p - 0.35) / 0.25);
       const crouch = p < 0.35 ? p / 0.35 : 0;
-      hipY = -66 + crouch * 18 - rise * 22;
+      hipY = -72 + crouch * 18 - rise * 22;
       torsoLean = crouch > 0 ? 0.25 : -0.18 * rise;
-      fHand = { x: 26 + 24 * rise, y: crouch > 0 ? -74 : -156 * rise - 85 * (1 - rise) };
-      bHand = { x: -16, y: -92 };
-      headOff = { x: 6, y: hipY - 60 };
+      fHand = { x: 28 + 26 * rise, y: crouch > 0 ? -80 : -168 * rise - 92 * (1 - rise) };
+      bHand = { x: -16, y: -102 };
+      headOff = { x: 6, y: hipY - 66 };
     } else if (f.moveType === "hadoken") {
-      // Dempsey Rush Hook!
       const swing = Math.sin(p * Math.PI);
       torsoLean = 0.38 * swing;
-      hipY = -58;
-      fHand = { x: 22 + 66 * swing, y: -96 + Math.sin(p * Math.PI * 2) * 14 };
-      bHand = { x: -14, y: -100 };
+      hipY = -64;
+      fHand = { x: 24 + 70 * swing, y: -106 + Math.sin(p * Math.PI * 2) * 14 };
+      bHand = { x: -12, y: -110 };
     } else if (f.moveType === "super") {
-      // Meteor Rush Barrage
       const rapid = Math.sin(timeSec * 65);
       torsoLean = 0.32;
-      fHand = { x: 48 + rapid * 32, y: -106 + Math.cos(timeSec * 52) * 14 };
-      bHand = { x: 44 - rapid * 32, y: -96 - Math.cos(timeSec * 52) * 14 };
+      fHand = { x: 52 + rapid * 34, y: -116 + Math.cos(timeSec * 52) * 14 };
+      bHand = { x: 46 - rapid * 34, y: -104 - Math.cos(timeSec * 52) * 14 };
     }
   } else if (f.state === "Guard") {
-    // Peek-a-boo tight high guard
-    torsoLean = 0.1; hipY = -58;
-    fHand = { x: 18, y: -120 }; bHand = { x: 8, y: -118 };
+    torsoLean = 0.1; hipY = -64;
+    fHand = { x: 20, y: -130 }; bHand = { x: 8, y: -128 };
   } else if (f.state === "Dodge") {
-    // Deep boxing ducking/weaving
     const d = f.dodgeDir * f.facing;
-    torsoLean = d * 0.45; hipY = -44;
-    headOff = { x: d * 18, y: -96 };
-    fHand = { x: 20, y: -88 }; bHand = { x: 0, y: -86 };
+    torsoLean = d * 0.45; hipY = -50;
+    headOff = { x: d * 18, y: -106 };
+    fHand = { x: 22, y: -96 }; bHand = { x: 0, y: -94 };
   } else if (f.state === "Hitstun") {
-    torsoLean = -0.4; hipY = -64;
-    fHand = { x: -12, y: -122 }; bHand = { x: -24, y: -102 };
-    headOff = { x: -18, y: -122 };
+    torsoLean = -0.4; hipY = -70;
+    fHand = { x: -10, y: -132 }; bHand = { x: -24, y: -112 };
+    headOff = { x: -18, y: -132 };
   } else if (f.state === "KO") {
     ctx.translate(0, -14); ctx.rotate(-Math.PI * 0.48);
   }
 
   const isTeleFlash = f.telegraphTimer > 0 && Math.sin(timeSec * 45) > 0;
-  const skinColor = f.state === "Hitstun" && Math.sin(timeSec * 60) > 0 ? "#ffffff" : pal.skin;
-  const trunkColor = isTeleFlash ? "#ff4757" : pal.primary;
+  const skin = f.state === "Hitstun" && Math.sin(timeSec * 60) > 0 ? "#ffffff" : pal.skin;
+  const skinLight = shadeHex(skin, 30);
+  const skinDark = shadeHex(skin, -42);
+  const trunk = isTeleFlash ? "#ff4757" : pal.primary;
 
-  // Legs + Boxing Boots
-  drawHumanoidLimb(ctx, -8, hipY, bFoot.x - 4, hipY * 0.48, bFoot.x, bFoot.y - 6, skinColor, 15);
-  ctx.fillStyle = pal.secondary;
-  ctx.fillRect(bFoot.x - 10, bFoot.y - 16, 22, 16);
+  // Athletic Legs + Laced High-Top Boxing Boots
+  const bKnee = solveIK(-8, hipY, bFoot.x, bFoot.y, 40, 38, -1);
+  drawSculptedSegment(ctx, -8, hipY, bKnee.x, bKnee.y, 12, 9, skin, skinDark, shadeHex(skinDark, -18));
+  drawSculptedSegment(ctx, bKnee.x, bKnee.y, bFoot.x, bFoot.y - 14, 9, 7, skin, skinDark, shadeHex(skinDark, -22));
+  drawBoxingBoot(ctx, bFoot.x, bFoot.y, pal.secondary, pal.accent);
 
-  drawHumanoidLimb(ctx, 8, hipY, fFoot.x + 6, hipY * 0.48, fFoot.x, fFoot.y - 6, skinColor, 16);
-  ctx.fillStyle = pal.secondary;
-  ctx.fillRect(fFoot.x - 10, fFoot.y - 16, 24, 16);
+  const fKnee = solveIK(9, hipY, fFoot.x, fFoot.y, 41, 39, -1);
+  drawSculptedSegment(ctx, 9, hipY, fKnee.x, fKnee.y, 13, 9.5, skinLight, skin, skinDark);
+  drawSculptedSegment(ctx, fKnee.x, fKnee.y, fFoot.x, fFoot.y - 14, 9.5, 7.2, skinLight, skin, skinDark);
+  drawBoxingBoot(ctx, fFoot.x, fFoot.y, pal.secondary, pal.accent);
 
-  // Back Arm + Big Boxing Glove
-  drawHumanoidLimb(ctx, -6, hipY - 40, (bHand.x - 10) * 0.55, (hipY - 40 + bHand.y) * 0.5 + 8, bHand.x, bHand.y, skinColor, 14);
-  drawBoxingGlove(ctx, bHand.x, bHand.y, pal.glove, pal.accent, 14);
+  // Back Muscular Arm + Glossy Glove
+  const bSh = { x: -8, y: hipY - 46 };
+  const bEl = solveIK(bSh.x, bSh.y, bHand.x, bHand.y, 28, 28, 1);
+  drawSculptedSegment(ctx, bSh.x, bSh.y, bEl.x, bEl.y, 10, 8.5, skin, skinDark, shadeHex(skinDark, -18));
+  drawSculptedSegment(ctx, bEl.x, bEl.y, bHand.x, bHand.y, 8.5, 7, skin, skinDark, shadeHex(skinDark, -18));
+  drawLeatherBoxingGlove(ctx, bHand.x, bHand.y, pal.glove, pal.accent, 14.5);
 
-  // Muscular Torso + Boxing Trunks
+  // Sculpted Muscular Torso (Pectorals, Abs, Satin Boxing Trunks)
   ctx.save();
   ctx.translate(0, hipY);
   ctx.rotate(torsoLean);
-  // Bare muscular chest
-  ctx.fillStyle = skinColor;
+  const chestG = ctx.createLinearGradient(-22, -54, 24, 0);
+  chestG.addColorStop(0, skinLight);
+  chestG.addColorStop(0.55, skin);
+  chestG.addColorStop(1, skinDark);
+  ctx.fillStyle = chestG;
+  ctx.strokeStyle = "#161925";
+  ctx.lineWidth = 1.8;
   ctx.beginPath();
-  ctx.moveTo(-18, -6); ctx.lineTo(-24, -50); ctx.lineTo(24, -50); ctx.lineTo(18, -6);
-  ctx.closePath(); ctx.fill();
-  // Boxing shorts with gold waistband
-  ctx.fillStyle = trunkColor;
-  ctx.fillRect(-20, -10, 40, 24);
+  ctx.moveTo(-18, -6);
+  ctx.lineTo(-27, -50);
+  ctx.quadraticCurveTo(0, -60, 27, -50);
+  ctx.lineTo(18, -6);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+
+  // Pectoral & Ab Definition Lines
+  ctx.strokeStyle = "rgba(40, 20, 10, 0.34)";
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(-14, -34); ctx.quadraticCurveTo(0, -28, 16, -34);
+  ctx.moveTo(2, -32); ctx.lineTo(1, -12);
+  ctx.moveTo(-8, -22); ctx.lineTo(10, -22);
+  ctx.stroke();
+
+  // Satin Championship Trunks + Gold Belt Waistband
+  const trG = ctx.createLinearGradient(-22, -10, 22, 18);
+  trG.addColorStop(0, shadeHex(trunk, 32));
+  trG.addColorStop(0.5, trunk);
+  trG.addColorStop(1, shadeHex(trunk, -44));
+  ctx.fillStyle = trG;
+  ctx.strokeStyle = "#161925";
+  ctx.lineWidth = 1.8;
+  drawRoundedRect(ctx, -21, -10, 42, 27, 4);
+  ctx.fill(); ctx.stroke();
   ctx.fillStyle = pal.accent;
-  ctx.fillRect(-20, -10, 40, 7);
+  ctx.fillRect(-21, -10, 42, 7.5);
+  ctx.fillStyle = "rgba(255,255,255,0.4)";
+  ctx.fillRect(-20, 11, 40, 3);
   ctx.restore();
 
-  // Head (Flat-top boxer hair)
+  // Head
   ctx.save();
   ctx.translate(headOff.x, headOff.y);
-  ctx.fillStyle = skinColor;
-  ctx.beginPath(); ctx.arc(1, 0, 15, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = pal.hair;
-  ctx.fillRect(-14, -18, 28, 9);
-  ctx.fillStyle = "#111"; ctx.fillRect(6, -3, 4, 3);
-  ctx.strokeStyle = "#111"; ctx.lineWidth = 2.5;
-  ctx.beginPath(); ctx.moveTo(3, -6); ctx.lineTo(13, -4); ctx.stroke();
+  drawRealisticFace(ctx, {
+    skin, skinLight, skinDark,
+    hair: pal.hair, hairLight: "#555",
+    hairStyle: "flatTop", intense: f.state === "Attack"
+  });
   ctx.restore();
 
-  // Front Arm + Big Boxing Glove
-  drawHumanoidLimb(ctx, 10, hipY - 40, (fHand.x + 10) * 0.55, (hipY - 40 + fHand.y) * 0.5 + 6, fHand.x, fHand.y, skinColor, 15);
-  drawBoxingGlove(ctx, fHand.x, fHand.y, pal.glove, pal.accent, 15.5);
+  // Front Sculpted Arm + Heavyweight Leather Glove
+  const fSh = { x: 11, y: hipY - 46 };
+  const fEl = solveIK(fSh.x, fSh.y, fHand.x, fHand.y, 29, 29, 1);
+  drawSculptedSegment(ctx, fSh.x, fSh.y, fEl.x, fEl.y, 11, 9, skinLight, skin, skinDark);
+  drawSculptedSegment(ctx, fEl.x, fEl.y, fHand.x, fHand.y, 9, 7.5, skinLight, skin, skinDark);
+  drawLeatherBoxingGlove(ctx, fHand.x, fHand.y, pal.glove, pal.accent, 16);
 
-  // Boxing Action VFX
+  // Boxing VFX
   if (f.state === "Attack") {
     if (f.moveType === "jab" && p > 0.15 && p < 0.85) {
       ctx.strokeStyle = "rgba(255, 234, 167, 0.9)"; ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(30, -108); ctx.lineTo(96, -106);
-      ctx.moveTo(26, -98); ctx.lineTo(86, -100);
+      ctx.moveTo(32, -118); ctx.lineTo(100, -116);
+      ctx.moveTo(28, -106); ctx.lineTo(90, -108);
       ctx.stroke();
     } else if (f.moveType === "kick" && p > 0.34 && p < 0.82) {
-      // Rising Dragon Uppercut Flame Crescent
-      const g = ctx.createLinearGradient(25, -50, 55, -180);
+      const g = ctx.createLinearGradient(25, -50, 58, -195);
       g.addColorStop(0, "rgba(255, 71, 87, 0.2)");
       g.addColorStop(0.5, "rgba(255, 165, 2, 0.95)");
       g.addColorStop(1, "#ffffff");
       ctx.strokeStyle = g;
       ctx.lineWidth = 14;
-      ctx.beginPath();
-      ctx.arc(24, -105, 58, 0.4, -1.65, true);
-      ctx.stroke();
+      ctx.beginPath(); ctx.arc(24, -115, 62, 0.4, -1.65, true); ctx.stroke();
     } else if (f.moveType === "super" && p > 0.18 && p < 0.86) {
-      // Phantom Flurry of 7 Glowing Gloves!
       for (let i = 0; i < 7; i++) {
-        const px = 65 + ((i * 29 + Math.floor(timeSec * 380)) % 145);
-        const py = -132 + (i % 4) * 20 + Math.sin(timeSec * 50 + i) * 6;
+        const px = 68 + ((i * 29 + Math.floor(timeSec * 380)) % 150);
+        const py = -142 + (i % 4) * 20 + Math.sin(timeSec * 50 + i) * 6;
         ctx.save();
         ctx.globalAlpha = 0.72;
-        drawBoxingGlove(ctx, px, py, i % 2 === 0 ? "#ff9f43" : "#ff4757", "#fff", 14);
+        drawLeatherBoxingGlove(ctx, px, py, i % 2 === 0 ? "#ff9f43" : "#ff4757", "#fff", 14);
         ctx.restore();
       }
     }
   }
 }
 
-function drawBoxingGlove(ctx, x, y, color, cuff, r) {
+function drawBoxingBoot(ctx, x, y, color, trim) {
   ctx.save();
+  ctx.translate(x, y);
   ctx.fillStyle = color;
-  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "rgba(255,255,255,0.35)";
-  ctx.beginPath(); ctx.arc(x + r * 0.25, y - r * 0.25, r * 0.35, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = cuff;
-  ctx.fillRect(x - r - 2, y - 5, 7, 10);
+  ctx.strokeStyle = "#121520";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(-9, -20);
+  ctx.lineTo(7, -20);
+  ctx.lineTo(9, -6);
+  ctx.lineTo(18, -3);
+  ctx.lineTo(18, 3);
+  ctx.lineTo(-10, 3);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = trim;
+  ctx.fillRect(-8, -19, 15, 3.5);
   ctx.restore();
 }
 
 /* =========================================================================
- * 3. TAEKWONDO (태양 — 앞차기, 540° 공중 회전킥, 선풍각, 720° 회오리)
+ * 3. TAEKWONDO (태양 — 날렵한 국가대표 사범, V넥 도복 + 발등보호대 + 회전발차기)
  * ========================================================================= */
 function drawTaekwondo(ctx, f, pal, timeSec) {
   const step = Math.sin(timeSec * 7.5 + f.slotIndex) * 4;
@@ -516,51 +926,48 @@ function drawTaekwondo(ctx, f, pal, timeSec) {
   let torsoLean = 0.05;
   let liftY = 0;
   let spinRot = 0;
-  let hipY = -68 + step * 0.4;
-  let fHand = { x: 22, y: -92 + step };
-  let bHand = { x: -16, y: -96 - step };
-  let fFoot = { x: 28, y: 0 };
-  let bFoot = { x: -26, y: 0 };
-  let headOff = { x: 4, y: -130 + step * 0.4 };
+  let hipY = -74 + step * 0.4;
+  let fHand = { x: 24, y: -102 + step };
+  let bHand = { x: -16, y: -106 - step };
+  let fFoot = { x: 30, y: -4 };
+  let bFoot = { x: -26, y: -4 };
+  let headOff = { x: 4, y: -142 + step * 0.4 };
 
   if (f.state === "Attack") {
     if (f.moveType === "jab") {
-      // Snap Front Kick!
       const ext = Math.sin(p * Math.PI);
       torsoLean = -0.22 * ext;
-      fFoot = { x: 28 + 68 * ext, y: -74 * ext };
-      bFoot = { x: -18, y: 0 };
+      fFoot = { x: 30 + 72 * ext, y: -82 * ext };
+      bFoot = { x: -18, y: -4 };
     } else if (f.moveType === "kick") {
-      // Airborne 540° Spinning Hook Kick!
       const air = Math.sin(p * Math.PI);
-      liftY = -46 * air;
+      liftY = -48 * air;
       spinRot = p * Math.PI * 2;
-      fFoot = { x: 78, y: -84 };
+      fFoot = { x: 82, y: -92 };
       bFoot = { x: -34, y: -24 };
-      fHand = { x: -24, y: -98 };
-      bHand = { x: 24, y: -94 };
+      fHand = { x: -24, y: -108 };
+      bHand = { x: 24, y: -104 };
     } else if (f.moveType === "hadoken") {
       const ext = Math.sin(p * Math.PI);
       torsoLean = -0.28 * ext;
-      fFoot = { x: 30 + 66 * ext, y: -96 * ext };
-      bFoot = { x: -20, y: 0 };
+      fFoot = { x: 32 + 70 * ext, y: -104 * ext };
+      bFoot = { x: -20, y: -4 };
     } else if (f.moveType === "super") {
-      // 720° Sky Dragon Tornado!
       const air = Math.sin(p * Math.PI);
-      liftY = -65 * air;
+      liftY = -66 * air;
       spinRot = p * Math.PI * 6;
-      fFoot = { x: 82, y: -70 };
-      bFoot = { x: -45, y: -40 };
+      fFoot = { x: 86, y: -76 };
+      bFoot = { x: -45, y: -42 };
     }
   } else if (f.state === "Guard") {
-    torsoLean = -0.1; hipY = -62;
-    fHand = { x: 24, y: -112 }; bHand = { x: 8, y: -88 };
+    torsoLean = -0.1; hipY = -68;
+    fHand = { x: 24, y: -122 }; bHand = { x: 8, y: -98 };
   } else if (f.state === "Dodge") {
     const air = Math.sin(p * Math.PI);
-    liftY = -28 * air;
-    torsoLean = f.dodgeDir * f.facing * 0.25;
+    liftY = -30 * air;
+    torsoLean = f.dodgeDir * f.facing * 0.24;
   } else if (f.state === "Hitstun") {
-    torsoLean = -0.4; headOff = { x: -18, y: -120 };
+    torsoLean = -0.4; headOff = { x: -18, y: -132 };
   } else if (f.state === "KO") {
     ctx.translate(0, -14); ctx.rotate(-Math.PI * 0.48);
   }
@@ -568,117 +975,123 @@ function drawTaekwondo(ctx, f, pal, timeSec) {
   ctx.save();
   ctx.translate(0, liftY);
   if (spinRot !== 0) {
-    ctx.translate(0, -76);
+    ctx.translate(0, -82);
     ctx.rotate(spinRot);
-    ctx.translate(0, 76);
+    ctx.translate(0, 82);
   }
 
   const isTeleFlash = f.telegraphTimer > 0 && Math.sin(timeSec * 45) > 0;
   const dobok = isTeleFlash ? "#ff6b6b" : pal.primary;
-  const skinColor = f.state === "Hitstun" && Math.sin(timeSec * 60) > 0 ? "#ffffff" : pal.skin;
+  const dobokDark = isTeleFlash ? "#c0392b" : "#ced6e0";
+  const skin = f.state === "Hitstun" && Math.sin(timeSec * 60) > 0 ? "#ffffff" : pal.skin;
+  const skinLight = shadeHex(skin, 24);
+  const skinDark = shadeHex(skin, -36);
 
-  drawHumanoidLimb(ctx, -6, hipY, (bFoot.x - 8) * 0.55, (hipY + bFoot.y) * 0.5, bFoot.x, bFoot.y - 6, "#dfe4ea", 17);
-  ctx.fillStyle = pal.accent;
-  ctx.beginPath(); ctx.ellipse(bFoot.x + 5, bFoot.y - 5, 13, 6, 0, 0, Math.PI * 2); ctx.fill();
+  // Back Leg + Foot Protector
+  const bKnee = solveIK(-6, hipY, bFoot.x, bFoot.y, 42, 40, -1);
+  drawSculptedSegment(ctx, -6, hipY, bKnee.x, bKnee.y, 11.5, 9, dobok, dobokDark, "#a4b0be");
+  drawSculptedSegment(ctx, bKnee.x, bKnee.y, bFoot.x, bFoot.y - 4, 9, 7.2, dobok, dobokDark, "#a4b0be");
+  drawBareFoot(ctx, bFoot.x, bFoot.y, pal.accent, shadeHex(pal.accent, -45));
 
-  drawHumanoidLimb(ctx, 8, hipY, (fFoot.x + 12) * 0.55, (hipY + fFoot.y) * 0.52, fFoot.x, fFoot.y - 6, dobok, 18);
-  // Foot protector (blue/red)
-  ctx.fillStyle = pal.accent;
-  ctx.beginPath(); ctx.ellipse(fFoot.x + 6, fFoot.y - 5, 14, 7, -0.25, 0, Math.PI * 2); ctx.fill();
+  // Front Leg + Instep Guard
+  const fKnee = solveIK(8, hipY, fFoot.x, fFoot.y, 43, 41, -1);
+  drawSculptedSegment(ctx, 8, hipY, fKnee.x, fKnee.y, 12, 9.5, "#ffffff", dobok, dobokDark);
+  drawSculptedSegment(ctx, fKnee.x, fKnee.y, fFoot.x, fFoot.y - 4, 9.5, 7.5, "#ffffff", dobok, dobokDark);
+  drawBareFoot(ctx, fFoot.x, fFoot.y, pal.accent, shadeHex(pal.accent, -45), f.state === "Attack" ? -0.3 : 0);
 
   // Back Arm
-  drawHumanoidLimb(ctx, -4, hipY - 40, (bHand.x - 8) * 0.55, (hipY - 40 + bHand.y) * 0.5 + 8, bHand.x, bHand.y, dobok, 13);
-  ctx.fillStyle = skinColor; ctx.beginPath(); ctx.arc(bHand.x, bHand.y, 7, 0, Math.PI * 2); ctx.fill();
+  const bSh = { x: -6, y: hipY - 46 };
+  const bEl = solveIK(bSh.x, bSh.y, bHand.x, bHand.y, 27, 26, 1);
+  drawSculptedSegment(ctx, bSh.x, bSh.y, bEl.x, bEl.y, 8.5, 7.2, dobok, dobokDark, "#a4b0be");
+  drawSculptedSegment(ctx, bEl.x, bEl.y, bHand.x, bHand.y, 7.2, 5.8, dobok, dobokDark, "#a4b0be");
+  ctx.fillStyle = skin; ctx.strokeStyle = "#161925"; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.arc(bHand.x, bHand.y, 6.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
-  // V-Neck Taekwondo Dobok Torso
+  // Sleek V-Neck Dobok Torso
   ctx.save();
   ctx.translate(0, hipY);
   ctx.rotate(torsoLean);
-  ctx.fillStyle = dobok;
-  ctx.strokeStyle = "rgba(0,0,0,0.28)"; ctx.lineWidth = 2;
+  const dGrad = ctx.createLinearGradient(-20, -52, 22, 8);
+  dGrad.addColorStop(0, "#ffffff");
+  dGrad.addColorStop(0.6, dobok);
+  dGrad.addColorStop(1, dobokDark);
+  ctx.fillStyle = dGrad;
+  ctx.strokeStyle = "#161925"; ctx.lineWidth = 1.7;
   ctx.beginPath();
-  ctx.moveTo(-19, 6); ctx.lineTo(-21, -48); ctx.lineTo(21, -48); ctx.lineTo(19, 6);
+  ctx.moveTo(-18, 10); ctx.lineTo(-22, -52); ctx.quadraticCurveTo(0, -56, 22, -52); ctx.lineTo(18, 10);
   ctx.closePath(); ctx.fill(); ctx.stroke();
 
-  // Iconic Black V-Collar!
-  ctx.strokeStyle = pal.secondary; ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.moveTo(-11, -48); ctx.lineTo(2, -26); ctx.lineTo(14, -48);
-  ctx.stroke();
+  // Iconic Black V-Collar
+  ctx.strokeStyle = pal.secondary; ctx.lineWidth = 6; ctx.lineJoin = "round";
+  ctx.beginPath(); ctx.moveTo(-11, -52); ctx.lineTo(2, -26); ctx.lineTo(14, -52); ctx.stroke();
 
-  // Black Belt
-  ctx.fillStyle = "#111"; ctx.fillRect(-20, -6, 40, 8);
+  // Chest Accent Stripe & Black Belt
+  ctx.fillStyle = pal.accent;
+  ctx.fillRect(-19, -20, 38, 4);
+  ctx.fillStyle = "#151822";
+  drawRoundedRect(ctx, -20, -9, 40, 9, 2);
+  ctx.fill();
   ctx.restore();
 
   // Head
   ctx.save();
   ctx.translate(headOff.x, headOff.y);
-  ctx.fillStyle = pal.hair;
-  ctx.beginPath(); ctx.arc(-2, -6, 17, Math.PI * 0.75, Math.PI * 2.2); ctx.fill();
-  ctx.fillStyle = skinColor;
-  ctx.beginPath(); ctx.arc(1, 0, 14.5, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "#111"; ctx.fillRect(6, -3, 4, 3);
+  drawRealisticFace(ctx, {
+    skin, skinLight, skinDark,
+    hair: pal.hair, hairLight: "#576574",
+    hairStyle: "swept", intense: f.state === "Attack"
+  });
   ctx.restore();
 
   // Front Arm
-  drawHumanoidLimb(ctx, 8, hipY - 40, (fHand.x + 8) * 0.55, (hipY - 40 + fHand.y) * 0.5 + 6, fHand.x, fHand.y, dobok, 13);
-  ctx.fillStyle = skinColor; ctx.beginPath(); ctx.arc(fHand.x, fHand.y, 7.5, 0, Math.PI * 2); ctx.fill();
+  const fSh = { x: 9, y: hipY - 46 };
+  const fEl = solveIK(fSh.x, fSh.y, fHand.x, fHand.y, 28, 27, 1);
+  drawSculptedSegment(ctx, fSh.x, fSh.y, fEl.x, fEl.y, 9, 7.5, "#ffffff", dobok, dobokDark);
+  drawSculptedSegment(ctx, fEl.x, fEl.y, fHand.x, fHand.y, 7.5, 6, "#ffffff", dobok, dobokDark);
+  ctx.fillStyle = skin; ctx.strokeStyle = "#161925"; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.arc(fHand.x, fHand.y, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
   ctx.restore();
 
-  // Taekwondo Wind Kick VFX
+  // Taekwondo Wind VFX
   if (f.state === "Attack") {
     if (f.moveType === "jab" && p > 0.2 && p < 0.75) {
       ctx.strokeStyle = pal.energy; ctx.lineWidth = 5;
-      ctx.beginPath(); ctx.arc(16, -64, 72, -0.5, 0.35); ctx.stroke();
+      ctx.beginPath(); ctx.arc(16, -70, 76, -0.5, 0.35); ctx.stroke();
     } else if (f.moveType === "kick" && p > 0.2 && p < 0.85) {
       ctx.strokeStyle = "rgba(24, 220, 255, 0.9)"; ctx.lineWidth = 8;
-      ctx.beginPath(); ctx.ellipse(25, -92 + liftY, 92, 26, -0.18, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(25, -98 + liftY, 96, 28, -0.18, 0, Math.PI * 2); ctx.stroke();
     } else if (f.moveType === "super" && p > 0.15 && p < 0.88) {
-      // Giant Rising Cyclone Vortex!
       for (let i = 0; i < 6; i++) {
-        const y = -18 - i * 32;
-        const rx = 45 + i * 16 + Math.sin(timeSec * 30 + i) * 10;
+        const y = -18 - i * 33;
+        const rx = 46 + i * 16 + Math.sin(timeSec * 30 + i) * 10;
         ctx.strokeStyle = i % 2 === 0 ? "rgba(24, 220, 255, 0.85)" : "rgba(255, 255, 255, 0.85)";
         ctx.lineWidth = 6;
-        ctx.beginPath();
-        ctx.ellipse(25, y, rx, 14, 0, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(25, y, rx, 14, 0, 0, Math.PI * 2); ctx.stroke();
       }
     }
   }
 }
 
 /* =========================================================================
- * 4. WIZARD (아르카나 — 지팡이, 낙뢰 기둥, 파이어볼, 메테오 스톰, 블링크)
+ * 4. WIZARD (아르카나 — 대마도사, 다층 벨벳 로브·금장 자수·부유 크리스탈 지팡이)
  * ========================================================================= */
 function drawWizard(ctx, f, pal, timeSec) {
-  const hover = Math.sin(timeSec * 4 + f.slotIndex) * 5;
+  const hover = Math.sin(timeSec * 3.8 + f.slotIndex) * 5;
   const p = f.stateProgress || 0;
-  let liftY = hover - 4;
-  let staffAngle = 0.25;
-  let staffTip = { x: 46, y: -115 };
+  let liftY = hover - 6;
+  let staffAngle = 0.22;
 
   if (f.state === "Attack") {
-    if (f.moveType === "jab") {
-      const ext = Math.sin(p * Math.PI);
-      staffAngle = 0.25 + ext * 1.1;
-      staffTip = { x: 46 + ext * 38, y: -102 };
-    } else if (f.moveType === "kick") {
-      // Raise staff skyward for Thunder Strike!
-      staffAngle = -0.5;
-      staffTip = { x: 18, y: -175 };
-      liftY -= 12 * Math.sin(p * Math.PI);
-    } else if (f.moveType === "hadoken") {
-      staffAngle = 1.25;
-      staffTip = { x: 74, y: -92 };
-    } else if (f.moveType === "super") {
-      liftY = -48 * Math.sin(Math.min(1, p * 1.4) * Math.PI * 0.5);
-      staffAngle = -0.2;
-      staffTip = { x: 34, y: -176 + liftY };
+    if (f.moveType === "jab") staffAngle = 0.22 + Math.sin(p * Math.PI) * 1.15;
+    else if (f.moveType === "kick") { staffAngle = -0.45; liftY -= 14 * Math.sin(p * Math.PI); }
+    else if (f.moveType === "hadoken") staffAngle = 1.25;
+    else if (f.moveType === "super") {
+      liftY = -52 * Math.sin(Math.min(1, p * 1.4) * Math.PI * 0.5);
+      staffAngle = -0.22;
     }
   } else if (f.state === "Hitstun") {
-    ctx.rotate(-0.25);
+    ctx.rotate(-0.24);
   } else if (f.state === "KO") {
     ctx.translate(0, -14); ctx.rotate(-Math.PI * 0.48);
   }
@@ -686,92 +1099,128 @@ function drawWizard(ctx, f, pal, timeSec) {
   const isTeleFlash = f.telegraphTimer > 0 && Math.sin(timeSec * 45) > 0;
   const robe = isTeleFlash ? "#ff4757" : pal.primary;
   const robeDark = isTeleFlash ? "#c0392b" : pal.secondary;
+  const skin = pal.skin;
 
   ctx.save();
   ctx.translate(0, liftY);
 
-  // Flowing Starlight Cape
-  const capeWave = Math.sin(timeSec * 7) * 8;
-  ctx.fillStyle = robeDark;
-  ctx.beginPath();
-  ctx.moveTo(-10, -110);
-  ctx.quadraticCurveTo(-44 + capeWave, -55, -36 + capeWave, -4);
-  ctx.lineTo(14, -8);
-  ctx.closePath();
-  ctx.fill();
-
-  // Wizard Robe Body
-  ctx.fillStyle = robe;
+  // Flowing Starlight Cloak with layered shadow
+  const capeWave = Math.sin(timeSec * 6.5) * 9;
+  const capeG = ctx.createLinearGradient(-46, -120, 12, -8);
+  capeG.addColorStop(0, robeDark);
+  capeG.addColorStop(1, shadeHex(robeDark, -32));
+  ctx.fillStyle = capeG;
   ctx.strokeStyle = pal.accent;
-  ctx.lineWidth = 2.2;
+  ctx.lineWidth = 1.6;
   ctx.beginPath();
-  ctx.moveTo(-18, -108);
-  ctx.lineTo(18, -108);
-  ctx.lineTo(28, -4);
-  ctx.lineTo(-26, -4);
+  ctx.moveTo(-12, -122);
+  ctx.quadraticCurveTo(-52 + capeWave, -64, -40 + capeWave, -6);
+  ctx.lineTo(14, -10);
   ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
+  ctx.fill(); ctx.stroke();
 
-  // Gold Sash & Mystic Emblem
-  ctx.fillStyle = pal.accent;
-  ctx.fillRect(-20, -68, 40, 8);
+  // Layered Archmage Robe + Gold Arcane Trim
+  const rGrad = ctx.createLinearGradient(-22, -118, 28, -4);
+  rGrad.addColorStop(0, shadeHex(robe, 36));
+  rGrad.addColorStop(0.55, robe);
+  rGrad.addColorStop(1, robeDark);
+  ctx.fillStyle = rGrad;
+  ctx.strokeStyle = "#121520";
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(-19, -118);
+  ctx.lineTo(19, -118);
+  ctx.lineTo(31, -4);
+  ctx.quadraticCurveTo(0, 3, -29, -4);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
 
-  // Head + Glowing Wizard Eyes + Beard/Hair
-  ctx.fillStyle = pal.skin;
-  ctx.beginPath(); ctx.arc(2, -124, 14, 0, Math.PI * 2); ctx.fill();
-  // Mystical glowing eyes
-  ctx.fillStyle = "#00f5ff";
-  ctx.beginPath(); ctx.arc(8, -125, 3, 0, Math.PI * 2); ctx.fill();
-
-  // Pointy Wizard Hat!
+  // Gold Center Tabard & Emblem
   ctx.fillStyle = robeDark;
+  ctx.strokeStyle = pal.accent;
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(-7, -114); ctx.lineTo(11, -114); ctx.lineTo(14, -6); ctx.lineTo(-10, -6);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+
+  // Armored Shoulder Mantle
+  ctx.fillStyle = shadeHex(robe, 20);
   ctx.strokeStyle = pal.accent;
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.ellipse(0, -135, 30, 7, -0.06, 0, Math.PI * 2);
+  ctx.ellipse(0, -116, 26, 10, 0, Math.PI, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+
+  // Sculpted Face + Luminous Mystic Eyes + Silver Hair
+  ctx.save();
+  ctx.translate(2, -135);
+  drawRealisticFace(ctx, {
+    skin, skinLight: shadeHex(skin, 22), skinDark: shadeHex(skin, -30),
+    hair: pal.hair, hairLight: "#ffffff",
+    eyeColor: "#00f5ff", hairStyle: "swept", intense: f.state === "Attack"
+  });
+  ctx.restore();
+
+  // Ornate Archmage Pointed Hat with Curved Tip & Gem Clasp
+  const hatG = ctx.createLinearGradient(-28, -195, 22, -142);
+  hatG.addColorStop(0, shadeHex(robe, 30));
+  hatG.addColorStop(1, robeDark);
+  ctx.fillStyle = hatG;
+  ctx.strokeStyle = pal.accent;
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.ellipse(0, -146, 34, 8, -0.06, 0, Math.PI * 2);
   ctx.fill(); ctx.stroke();
   ctx.beginPath();
-  ctx.moveTo(-18, -136);
-  ctx.lineTo(-8, -182);
-  ctx.lineTo(18, -136);
+  ctx.moveTo(-20, -147);
+  ctx.quadraticCurveTo(-18, -176, -24, -192);
+  ctx.quadraticCurveTo(0, -182, 20, -147);
   ctx.closePath();
   ctx.fill(); ctx.stroke();
+  // Hat Gem
+  ctx.fillStyle = "#00f5ff";
+  ctx.beginPath(); ctx.arc(10, -152, 4, 0, Math.PI * 2); ctx.fill();
 
-  // Magic Staff with Glowing Crystal Orb
+  // Ornate Staff with Faceted Levitating Crystal
   ctx.save();
-  ctx.translate(22, -88);
+  ctx.translate(24, -96);
   ctx.rotate(staffAngle);
-  ctx.strokeStyle = "#8c5120";
-  ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.moveTo(0, 48);
-  ctx.lineTo(0, -62);
-  ctx.stroke();
-  // Crystal Orb at tip
-  const orbGrad = ctx.createRadialGradient(0, -70, 2, 0, -70, 14);
+  ctx.strokeStyle = "#5c3614";
+  ctx.lineWidth = 6.5;
+  ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(0, 54); ctx.lineTo(0, -64); ctx.stroke();
+  // Gold crescent cradle
+  ctx.strokeStyle = pal.accent;
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(0, -76, 13, 0.4, Math.PI - 0.4); ctx.stroke();
+  // Faceted Crystal Orb
+  const cPulse = 1 + Math.sin(timeSec * 8) * 0.1;
+  const orbGrad = ctx.createRadialGradient(0, -78, 2, 0, -78, 17 * cPulse);
   orbGrad.addColorStop(0, "#ffffff");
-  orbGrad.addColorStop(0.5, pal.energy);
+  orbGrad.addColorStop(0.45, pal.energy);
   orbGrad.addColorStop(1, "rgba(162, 155, 254, 0)");
   ctx.fillStyle = orbGrad;
-  ctx.beginPath(); ctx.arc(0, -70, 14, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(0, -78, 17 * cPulse, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.moveTo(0, -88); ctx.lineTo(6, -78); ctx.lineTo(0, -68); ctx.lineTo(-6, -78); ctx.closePath();
+  ctx.fill();
   ctx.restore();
 
   ctx.restore();
 
-  // Wizard Bespoke Spell VFX!
+  // Wizard Spell VFX
   if (f.state === "Attack") {
     if (f.moveType === "jab" && p > 0.25 && p < 0.78) {
-      // Arcane Spark Burst ahead
-      const bx = 95, by = -95;
-      const g = ctx.createRadialGradient(bx, by, 5, bx, by, 48);
+      const bx = 98, by = -100;
+      const g = ctx.createRadialGradient(bx, by, 5, bx, by, 50);
       g.addColorStop(0, "#ffffff");
       g.addColorStop(0.45, pal.energy);
       g.addColorStop(1, "rgba(162, 155, 254, 0)");
       ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(bx, by, 48, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(bx, by, 50, 0, Math.PI * 2); ctx.fill();
     } else if (f.moveType === "kick" && p > 0.28 && p < 0.85) {
-      // THUNDER STRIKE COLUMN AT strikeOffset (185px ahead)!
       const tx = 185;
       ctx.save();
       ctx.strokeStyle = "#fff200";
@@ -779,46 +1228,34 @@ function drawWizard(ctx, f, pal, timeSec) {
       ctx.shadowBlur = 18;
       ctx.lineWidth = 8;
       ctx.beginPath();
-      ctx.moveTo(tx - 10, -340);
-      ctx.lineTo(tx + 18, -240);
-      ctx.lineTo(tx - 16, -155);
-      ctx.lineTo(tx + 14, -75);
-      ctx.lineTo(tx, 0);
+      ctx.moveTo(tx - 10, -340); ctx.lineTo(tx + 18, -240);
+      ctx.lineTo(tx - 16, -155); ctx.lineTo(tx + 14, -75); ctx.lineTo(tx, 0);
       ctx.stroke();
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      // Ground impact ring
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3; ctx.stroke();
       ctx.fillStyle = "rgba(255, 242, 0, 0.5)";
-      ctx.beginPath(); ctx.ellipse(tx, 0, 48, 14, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(tx, 0, 50, 14, 0, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     } else if (f.moveType === "super" && p > 0.22) {
-      // METEOR STORM: 4 Fiery Meteors raining diagonally!
       for (let i = 0; i < 4; i++) {
         const mp = (p - 0.22 - i * 0.1) * 2.2;
         if (mp < 0 || mp > 1.2) continue;
         const t = Math.min(1, mp);
         const mx = 70 + i * 95 + t * 45;
         const my = -360 + t * 355;
-        // Fire tail
         const tg = ctx.createLinearGradient(mx - 40, my - 90, mx, my);
         tg.addColorStop(0, "rgba(255, 71, 87, 0)");
         tg.addColorStop(1, "rgba(255, 165, 2, 0.95)");
-        ctx.strokeStyle = tg;
-        ctx.lineWidth = 26;
+        ctx.strokeStyle = tg; ctx.lineWidth = 26;
         ctx.beginPath(); ctx.moveTo(mx - 42, my - 96); ctx.lineTo(mx, my); ctx.stroke();
-        // Molten rock core
-        ctx.fillStyle = "#ff4757";
-        ctx.beginPath(); ctx.arc(mx, my, 22, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#fff200";
-        ctx.beginPath(); ctx.arc(mx + 4, my + 4, 11, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#ff4757"; ctx.beginPath(); ctx.arc(mx, my, 22, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#fff200"; ctx.beginPath(); ctx.arc(mx + 4, my + 4, 11, 0, Math.PI * 2); ctx.fill();
       }
     }
   }
 }
 
 /* =========================================================================
- * 5. KANGAROO (루 — 긴 귀, 꼬리 지탱 양발 드롭킥, 주머니, 복싱 글러브, 스프링 점프)
+ * 5. KANGAROO (루 — 사실적 근육질 아웃백 캥거루, 해부학적 뒷다리·꼬리 지탱 양발킥)
  * ========================================================================= */
 function drawKangaroo(ctx, f, pal, timeSec) {
   const hop = Math.abs(Math.sin(timeSec * 6.5 + f.slotIndex)) * 6;
@@ -827,41 +1264,37 @@ function drawKangaroo(ctx, f, pal, timeSec) {
   let bodyRot = 0.08;
   let tailPlant = false;
   let kickExt = 0;
-  let fHand = { x: 26, y: -96 };
-  let bHand = { x: 8, y: -92 };
+  let fHand = { x: 30, y: -104 };
+  let bHand = { x: 10, y: -100 };
 
   if (f.state === "Attack") {
     if (f.moveType === "jab") {
-      // Fast Kangaroo Boxing Flurry
       const punch = Math.sin(p * Math.PI * 2);
-      fHand = { x: 26 + Math.max(0, punch) * 56, y: -98 };
-      bHand = { x: 14 + Math.max(0, -punch) * 56, y: -92 };
+      fHand = { x: 28 + Math.max(0, punch) * 60, y: -106 };
+      bHand = { x: 16 + Math.max(0, -punch) * 60, y: -100 };
       bodyRot = 0.2;
     } else if (f.moveType === "kick") {
-      // SIGNATURE TAIL-STAND DOUBLE DROPKICK!
       tailPlant = true;
       kickExt = p < 0.3 ? p / 0.3 : (p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3);
-      bodyLiftY = -34 * kickExt;
-      bodyRot = -0.35 * kickExt;
-      fHand = { x: -8, y: -112 };
-      bHand = { x: -20, y: -102 };
+      bodyLiftY = -36 * kickExt;
+      bodyRot = -0.34 * kickExt;
+      fHand = { x: -8, y: -120 };
+      bHand = { x: -20, y: -110 };
     } else if (f.moveType === "hadoken") {
       const ext = Math.sin(p * Math.PI);
-      fHand = { x: 22 + 44 * ext, y: -104 };
+      fHand = { x: 24 + 48 * ext, y: -112 };
       bodyRot = 0.24 * ext;
     } else if (f.moveType === "super") {
-      // MEGA TAIL-SPRING STOMP!
       const arc = Math.sin(p * Math.PI);
-      bodyLiftY = -135 * arc;
+      bodyLiftY = -138 * arc;
       kickExt = p > 0.35 ? 1 : 0;
       bodyRot = p < 0.5 ? -0.3 : 0.35;
     }
   } else if (f.state === "Guard") {
     bodyLiftY = 6; bodyRot = -0.1;
-    fHand = { x: 24, y: -108 }; bHand = { x: 14, y: -104 };
+    fHand = { x: 26, y: -116 }; bHand = { x: 14, y: -112 };
   } else if (f.state === "Dodge") {
-    // High Spring Hop!
-    bodyLiftY = -48 * Math.sin(p * Math.PI);
+    bodyLiftY = -50 * Math.sin(p * Math.PI);
     bodyRot = f.dodgeDir * f.facing * 0.22;
   } else if (f.state === "Hitstun") {
     bodyRot = -0.4;
@@ -871,113 +1304,155 @@ function drawKangaroo(ctx, f, pal, timeSec) {
 
   const isTeleFlash = f.telegraphTimer > 0 && Math.sin(timeSec * 45) > 0;
   const fur = isTeleFlash ? "#ff6b6b" : pal.primary;
-  const furDark = isTeleFlash ? "#ff3838" : pal.secondary;
+  const furLight = shadeHex(fur, 34);
+  const furDark = isTeleFlash ? "#c0392b" : pal.secondary;
   const belly = pal.accent;
 
   ctx.save();
   ctx.translate(0, bodyLiftY);
 
-  // Thick Muscular Kangaroo Tail (plants on floor during Tail-Stand Kick!)
-  ctx.strokeStyle = furDark;
-  ctx.lineWidth = 17;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(-12, -52);
-  if (tailPlant) {
-    ctx.quadraticCurveTo(-46, -24, -22, -bodyLiftY - 4);
-  } else {
-    const tailWag = Math.sin(timeSec * 6) * 8;
-    ctx.quadraticCurveTo(-48, -32 + tailWag, -66, -12 + tailWag);
-  }
-  ctx.stroke();
-
-  // Powerful Bent Hind Legs (BOTH kick forward during Tail-Stand Kick!)
-  if (kickExt > 0.05) {
-    // Both huge hind legs blasting forward!
-    const kx = 24 + 78 * kickExt;
-    const ky = -52 - 22 * kickExt;
-    drawHumanoidLimb(ctx, -6, -54, 24, -44, kx - 8, ky + 10, furDark, 18);
-    drawHumanoidLimb(ctx, 4, -50, 32, -48, kx, ky, fur, 19);
-    // Big kangaroo feet
-    ctx.fillStyle = furDark;
-    ctx.beginPath(); ctx.ellipse(kx + 8, ky + 10, 18, 8, -0.2, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = fur;
-    ctx.beginPath(); ctx.ellipse(kx + 12, ky, 19, 9, -0.2, 0, Math.PI * 2); ctx.fill();
-  } else {
-    // Standing springy hind legs
-    drawHumanoidLimb(ctx, -8, -54, -22, -26, -16, -6, furDark, 16);
-    ctx.fillStyle = furDark;
-    ctx.beginPath(); ctx.ellipse(-6, -4, 18, 6, 0, 0, Math.PI * 2); ctx.fill();
-    drawHumanoidLimb(ctx, 6, -54, 2, -26, 12, -6, fur, 17);
-    ctx.fillStyle = fur;
-    ctx.beginPath(); ctx.ellipse(24, -4, 19, 6.5, 0, 0, Math.PI * 2); ctx.fill();
-  }
-
-  // Kangaroo Torso & Pouch
+  // Thick Sculpted Muscular Kangaroo Tail
   ctx.save();
-  ctx.translate(0, -64);
-  ctx.rotate(bodyRot);
-  ctx.fillStyle = fur;
-  ctx.beginPath();
-  ctx.ellipse(0, -14, 22, 36, 0.1, 0, Math.PI * 2);
-  ctx.fill();
-  // Cream Belly + Pouch line
-  ctx.fillStyle = belly;
-  ctx.beginPath();
-  ctx.ellipse(7, -8, 13, 25, 0.1, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = furDark; ctx.lineWidth = 2.5;
-  ctx.beginPath(); ctx.arc(7, 0, 10, 0.15, Math.PI - 0.15); ctx.stroke();
-
-  // Kangaroo Head (Snout + Long Twitching Ears!)
-  ctx.save();
-  ctx.translate(6, -60);
-  const earTwitch = Math.sin(timeSec * 8) * 0.08;
-  // Back & Front Long Ears
   ctx.fillStyle = furDark;
-  ctx.save(); ctx.rotate(-0.35 + earTwitch);
-  ctx.beginPath(); ctx.ellipse(-6, -24, 6, 18, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-  ctx.fillStyle = fur;
-  ctx.save(); ctx.rotate(-0.1 - earTwitch);
-  ctx.beginPath(); ctx.ellipse(0, -25, 6.5, 19, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-  // Head & Long Snout
-  ctx.fillStyle = fur;
-  ctx.beginPath(); ctx.ellipse(2, 0, 16, 13, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(16, 3, 12, 8, 0.1, 0, Math.PI * 2); ctx.fill();
-  // Nose & Fierce Eye
-  ctx.fillStyle = "#1e1e1e";
-  ctx.beginPath(); ctx.arc(26, 1, 3.5, 0, Math.PI * 2); ctx.fill();
-  ctx.fillRect(6, -5, 4.5, 3.5);
+  ctx.strokeStyle = "#1a1410";
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(-10, -52);
+  if (tailPlant) {
+    ctx.quadraticCurveTo(-52, -32, -26, -bodyLiftY - 2);
+    ctx.lineTo(-14, -bodyLiftY - 2);
+    ctx.quadraticCurveTo(-34, -28, -4, -64);
+  } else {
+    const wag = Math.sin(timeSec * 6) * 8;
+    ctx.quadraticCurveTo(-52, -38 + wag, -74, -14 + wag);
+    ctx.quadraticCurveTo(-52, -16 + wag, -6, -66);
+  }
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.restore();
+
+  // Powerful Bent Marsupial Hind Legs
+  if (kickExt > 0.05) {
+    const kx = 28 + 80 * kickExt;
+    const ky = -56 - 24 * kickExt;
+    drawSculptedSegment(ctx, -6, -58, 26, -46, 16, 11, fur, furDark, shadeHex(furDark, -20));
+    drawSculptedSegment(ctx, 26, -46, kx - 8, ky + 10, 10, 7, fur, furDark, shadeHex(furDark, -20));
+    drawSculptedSegment(ctx, 4, -54, 36, -50, 17, 11.5, furLight, fur, furDark);
+    drawSculptedSegment(ctx, 36, -50, kx, ky, 10.5, 7.2, furLight, fur, furDark);
+    // Long clawed kangaroo feet
+    ctx.fillStyle = furDark; ctx.strokeStyle = "#1a1410"; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.ellipse(kx + 12, ky + 10, 20, 7.5, -0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = fur;
+    ctx.beginPath(); ctx.ellipse(kx + 15, ky, 21, 8, -0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else {
+    drawSculptedSegment(ctx, -10, -60, -24, -26, 15, 10, fur, furDark, shadeHex(furDark, -20));
+    drawSculptedSegment(ctx, -24, -26, -16, -6, 9, 6.5, fur, furDark, shadeHex(furDark, -20));
+    ctx.fillStyle = furDark; ctx.strokeStyle = "#1a1410"; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.ellipse(-2, -4, 21, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    drawSculptedSegment(ctx, 6, -58, -4, -24, 16, 10.5, furLight, fur, furDark);
+    drawSculptedSegment(ctx, -4, -24, 10, -6, 9.5, 7, furLight, fur, furDark);
+    ctx.fillStyle = fur;
+    ctx.beginPath(); ctx.ellipse(24, -4, 22, 6.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+
+  // Sculpted Muscular Kangaroo Torso + Cream Chest/Pouch
+  ctx.save();
+  ctx.translate(0, -70);
+  ctx.rotate(bodyRot);
+  const tG = ctx.createLinearGradient(-22, -44, 24, 18);
+  tG.addColorStop(0, furLight);
+  tG.addColorStop(0.55, fur);
+  tG.addColorStop(1, furDark);
+  ctx.fillStyle = tG;
+  ctx.strokeStyle = "#1a1410";
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(-16, 18);
+  ctx.quadraticCurveTo(-26, -12, -16, -46);
+  ctx.quadraticCurveTo(4, -56, 20, -38);
+  ctx.quadraticCurveTo(26, -4, 16, 18);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+
+  // Cream belly fur + pouch
+  ctx.fillStyle = belly;
+  ctx.beginPath(); ctx.ellipse(9, -6, 12, 26, 0.12, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = furDark; ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.arc(9, 4, 10, 0.15, Math.PI - 0.15); ctx.stroke();
+
+  // Detailed Realistic Kangaroo Head (Tall Sculpted Ears + Long Snout + Fur Shading)
+  ctx.save();
+  ctx.translate(6, -64);
+  const earTwitch = Math.sin(timeSec * 8) * 0.08;
+  // Back Ear
+  ctx.save(); ctx.rotate(-0.38 + earTwitch);
+  ctx.fillStyle = furDark; ctx.strokeStyle = "#1a1410"; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.ellipse(-6, -24, 6.5, 20, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  // Front Ear with inner pink
+  ctx.save(); ctx.rotate(-0.12 - earTwitch);
+  ctx.fillStyle = fur; ctx.strokeStyle = "#1a1410"; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.ellipse(0, -26, 7, 21, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#e6a69c";
+  ctx.beginPath(); ctx.ellipse(1, -25, 3.6, 14, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  // Contoured Kangaroo Skull & Muzzle
+  const hG = ctx.createLinearGradient(-12, -14, 28, 12);
+  hG.addColorStop(0, furLight); hG.addColorStop(0.6, fur); hG.addColorStop(1, furDark);
+  ctx.fillStyle = hG;
+  ctx.strokeStyle = "#1a1410"; ctx.lineWidth = 1.7;
+  ctx.beginPath();
+  ctx.moveTo(-14, -4);
+  ctx.quadraticCurveTo(-8, -17, 10, -13);
+  ctx.lineTo(28, -4);
+  ctx.quadraticCurveTo(32, 3, 25, 9);
+  ctx.lineTo(10, 12);
+  ctx.quadraticCurveTo(-12, 13, -14, -4);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+
+  // Leather Nose + Fierce Eye + Brow
+  ctx.fillStyle = "#1b1715";
+  ctx.beginPath(); ctx.ellipse(28, -1, 4.2, 3.2, 0.2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#ffd32a";
+  ctx.beginPath(); ctx.ellipse(8, -5, 4.5, 3, -0.2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#111"; ctx.fillRect(9, -6.5, 2, 3);
+  ctx.strokeStyle = "#1a1410"; ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.moveTo(3, -9); ctx.lineTo(14, -6.5); ctx.stroke();
   ctx.restore();
   ctx.restore();
 
-  // Arms + Boxing Gloves
-  drawHumanoidLimb(ctx, 2, -96, (bHand.x + 2) * 0.5, -86, bHand.x, bHand.y, furDark, 10);
-  drawBoxingGlove(ctx, bHand.x, bHand.y, pal.glove, "#fff", 11);
-  drawHumanoidLimb(ctx, 8, -96, (fHand.x + 8) * 0.5, -86, fHand.x, fHand.y, fur, 11);
-  drawBoxingGlove(ctx, fHand.x, fHand.y, pal.glove, "#fff", 12);
+  // Muscular Forearms + Pro Leather Boxing Gloves
+  const bEl = solveIK(0, -104, bHand.x, bHand.y, 24, 22, 1);
+  drawSculptedSegment(ctx, 0, -104, bEl.x, bEl.y, 8, 6.5, fur, furDark, shadeHex(furDark, -18));
+  drawSculptedSegment(ctx, bEl.x, bEl.y, bHand.x, bHand.y, 6.5, 5.5, fur, furDark, shadeHex(furDark, -18));
+  drawLeatherBoxingGlove(ctx, bHand.x, bHand.y, pal.glove, "#fff", 12);
 
-  // Impact Shockwave for Tail-Stand Double Kick & Mega Stomp
+  const fEl = solveIK(8, -102, fHand.x, fHand.y, 25, 23, 1);
+  drawSculptedSegment(ctx, 8, -102, fEl.x, fEl.y, 8.5, 7, furLight, fur, furDark);
+  drawSculptedSegment(ctx, fEl.x, fEl.y, fHand.x, fHand.y, 7, 6, furLight, fur, furDark);
+  drawLeatherBoxingGlove(ctx, fHand.x, fHand.y, pal.glove, "#fff", 13);
+
   if (f.state === "Attack" && f.moveType === "kick" && kickExt > 0.7) {
-    ctx.strokeStyle = "rgba(255, 211, 42, 0.9)";
-    ctx.lineWidth = 6;
-    ctx.beginPath(); ctx.ellipse(115, -72, 16, 44, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = "rgba(255, 211, 42, 0.92)"; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.ellipse(122, -76, 18, 46, 0, 0, Math.PI * 2); ctx.stroke();
   }
   ctx.restore();
 
   if (f.state === "Attack" && f.moveType === "super" && p > 0.62) {
-    const waveR = (p - 0.62) * 420;
-    ctx.strokeStyle = "rgba(255, 211, 42, 0.9)";
-    ctx.lineWidth = 8;
+    const waveR = (p - 0.62) * 430;
+    ctx.strokeStyle = "rgba(255, 211, 42, 0.92)"; ctx.lineWidth = 8;
     ctx.beginPath(); ctx.ellipse(20, 0, waveR, 26, 0, 0, Math.PI * 2); ctx.stroke();
   }
 }
 
 /* =========================================================================
- * 6. TIGER (호령 — 사족/반직립 맹수 호랑이, 발톱 할퀴기, 도약 덮치기, 포효, 맹호난무)
+ * 6. TIGER (호령 — 사실적 맹수 호랑이, 견갑골 근육·유기적 호피 무늬·송곳니·발톱)
  * ========================================================================= */
 function drawTiger(ctx, f, pal, timeSec) {
-  const prowl = Math.sin(timeSec * 5.5 + f.slotIndex) * 4;
+  const prowl = Math.sin(timeSec * 5.5 + f.slotIndex) * 3.5;
   const p = f.stateProgress || 0;
   let liftY = 0;
   let bodyPitch = 0.04;
@@ -985,44 +1460,24 @@ function drawTiger(ctx, f, pal, timeSec) {
   let mouthOpen = 0;
 
   if (f.state === "Attack") {
-    if (f.moveType === "jab") {
-      // Savage Claw Swipe!
-      pawReach = Math.sin(p * Math.PI);
-      bodyPitch = -0.18 * pawReach;
-      mouthOpen = 0.5;
-    } else if (f.moveType === "kick") {
-      // Predator Pounce Leap!
+    if (f.moveType === "jab") { pawReach = Math.sin(p * Math.PI); bodyPitch = -0.18 * pawReach; mouthOpen = 0.55; }
+    else if (f.moveType === "kick") {
       const arc = Math.sin(p * Math.PI);
-      liftY = -58 * arc;
-      bodyPitch = p < 0.5 ? -0.25 : 0.25;
-      pawReach = arc;
-      mouthOpen = 1;
+      liftY = -60 * arc; bodyPitch = p < 0.5 ? -0.25 : 0.25; pawReach = arc; mouthOpen = 1;
     } else if (f.moveType === "hadoken") {
-      // Tiger Roar! Head tilts up, mouth wide open
-      bodyPitch = -0.32 * Math.sin(p * Math.PI);
-      mouthOpen = 1;
+      bodyPitch = -0.32 * Math.sin(p * Math.PI); mouthOpen = 1;
     } else if (f.moveType === "super") {
-      // Feral Tiger Rampage!
-      liftY = -24 * Math.abs(Math.sin(p * Math.PI * 3));
-      bodyPitch = -0.15;
-      pawReach = 1;
-      mouthOpen = 1;
+      liftY = -26 * Math.abs(Math.sin(p * Math.PI * 3)); bodyPitch = -0.15; pawReach = 1; mouthOpen = 1;
     }
-  } else if (f.state === "Guard") {
-    liftY = 12; // Low crouched beast guard
-    bodyPitch = 0.12;
-  } else if (f.state === "Dodge") {
-    // Low four-legged Feral Dash!
-    liftY = 10;
-    bodyPitch = 0.08;
-  } else if (f.state === "Hitstun") {
-    bodyPitch = -0.35;
-  } else if (f.state === "KO") {
-    ctx.translate(0, -16); ctx.rotate(-Math.PI * 0.45);
-  }
+  } else if (f.state === "Guard") { liftY = 12; bodyPitch = 0.12; }
+  else if (f.state === "Dodge") { liftY = 10; bodyPitch = 0.08; }
+  else if (f.state === "Hitstun") { bodyPitch = -0.35; }
+  else if (f.state === "KO") { ctx.translate(0, -16); ctx.rotate(-Math.PI * 0.45); }
 
   const isTeleFlash = f.telegraphTimer > 0 && Math.sin(timeSec * 45) > 0;
   const fur = isTeleFlash ? "#ff4757" : pal.primary;
+  const furLight = shadeHex(fur, 38);
+  const furDark = shadeHex(fur, -42);
   const stripe = pal.secondary;
   const belly = pal.accent;
 
@@ -1030,133 +1485,171 @@ function drawTiger(ctx, f, pal, timeSec) {
   ctx.translate(0, liftY + prowl * 0.3);
   ctx.rotate(bodyPitch);
 
-  // Long Swishing Striped Tail
+  // Muscular S-Curved Striped Tiger Tail
   const wag = Math.sin(timeSec * 7) * 14;
-  ctx.strokeStyle = fur;
-  ctx.lineWidth = 10;
-  ctx.lineCap = "round";
+  ctx.strokeStyle = "#141414"; ctx.lineWidth = 12; ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.moveTo(-42, -54);
-  ctx.bezierCurveTo(-72, -62 + wag, -84, -95 - wag, -68, -112 + wag * 0.5);
+  ctx.moveTo(-44, -58); ctx.bezierCurveTo(-76, -66 + wag, -88, -100 - wag, -70, -118 + wag * 0.5);
   ctx.stroke();
+  ctx.strokeStyle = fur; ctx.lineWidth = 8.5;
+  ctx.stroke();
+  // Tail stripes
+  ctx.strokeStyle = stripe; ctx.lineWidth = 4; ctx.setLineDash([5, 8]);
+  ctx.stroke(); ctx.setLineDash([]);
 
-  // Hind Legs
-  drawHumanoidLimb(ctx, -32, -46, -46, -22, -38, -4, fur, 16);
-  drawHumanoidLimb(ctx, -20, -44, -26, -20, -14, -4, fur, 16);
+  // Back Hind & Front Legs (Shadowed)
+  const bhK = solveIK(-34, -50, -42, -5, 28, 28, 1);
+  drawSculptedSegment(ctx, -34, -50, bhK.x, bhK.y, 13, 9, fur, furDark, shadeHex(furDark, -18));
+  drawSculptedSegment(ctx, bhK.x, bhK.y, -40, -6, 8.5, 7, fur, furDark, shadeHex(furDark, -18));
 
-  // Muscular Feline Torso (Horizontal Predator Silhouette!)
-  ctx.fillStyle = fur;
+  const bfK = solveIK(18, -54, 16, -6, 28, 26, -1);
+  drawSculptedSegment(ctx, 18, -54, bfK.x, bfK.y, 12, 8.5, fur, furDark, shadeHex(furDark, -18));
+  drawSculptedSegment(ctx, bfK.x, bfK.y, 18, -6, 8, 7, fur, furDark, shadeHex(furDark, -18));
+
+  // Sculpted Big-Cat Muscular Torso (Shoulder Ridge + Tapered Flank)
+  const bG = ctx.createLinearGradient(-46, -88, 36, -28);
+  bG.addColorStop(0, furLight);
+  bG.addColorStop(0.55, fur);
+  bG.addColorStop(1, furDark);
+  ctx.fillStyle = bG;
+  ctx.strokeStyle = "#181410";
+  ctx.lineWidth = 1.9;
   ctx.beginPath();
-  ctx.ellipse(-4, -56, 46, 26, -0.08, 0, Math.PI * 2);
-  ctx.fill();
-  // White Belly
+  ctx.moveTo(-48, -56);
+  ctx.quadraticCurveTo(-34, -84, -8, -82);
+  ctx.quadraticCurveTo(18, -88, 42, -76);
+  ctx.quadraticCurveTo(46, -46, 24, -36);
+  ctx.quadraticCurveTo(-6, -34, -26, -40);
+  ctx.quadraticCurveTo(-48, -42, -48, -56);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+
+  // Cream Underbelly & Chest Ruff
   ctx.fillStyle = belly;
   ctx.beginPath();
-  ctx.ellipse(-2, -42, 34, 11, -0.05, 0, Math.PI * 2);
+  ctx.ellipse(2, -40, 34, 11, -0.05, 0, Math.PI * 2);
   ctx.fill();
 
-  // Iconic Tiger Black Stripes on Body
-  ctx.strokeStyle = stripe;
-  ctx.lineWidth = 4.5;
-  for (const sx of [-28, -14, 0, 14]) {
+  // Organic Tapered Tiger Stripes along Spine & Flanks
+  ctx.fillStyle = stripe;
+  const stripePositions = [-34, -21, -8, 6, 19];
+  for (const sx of stripePositions) {
     ctx.beginPath();
-    ctx.moveTo(sx, -79);
-    ctx.lineTo(sx - 5, -54);
-    ctx.stroke();
+    ctx.moveTo(sx - 3, -81);
+    ctx.lineTo(sx + 3, -81);
+    ctx.lineTo(sx - 4, -52);
+    ctx.lineTo(sx - 7, -56);
+    ctx.closePath();
+    ctx.fill();
   }
 
-  // Front Legs / Claws (Extends fiercely during Swipe/Pounce!)
-  const fPawX = 32 + pawReach * 58;
-  const fPawY = -4 - pawReach * 68;
-  drawHumanoidLimb(ctx, 22, -52, 26 + pawReach * 24, -28 - pawReach * 28, fPawX, fPawY, fur, 16);
-  // Sharp White Claws when attacking!
-  if (pawReach > 0.2) {
-    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3;
-    for (let c = -1; c <= 1; c++) {
-      ctx.beginPath();
-      ctx.moveTo(fPawX + 4, fPawY + c * 6);
-      ctx.lineTo(fPawX + 19, fPawY + c * 9 + 4);
-      ctx.stroke();
-    }
-  }
+  // Near Hind Leg (Haunch + Hock)
+  const nhK = solveIK(-24, -48, -18, -5, 29, 28, 1);
+  drawSculptedSegment(ctx, -24, -48, nhK.x, nhK.y, 15, 10, furLight, fur, furDark);
+  drawSculptedSegment(ctx, nhK.x, nhK.y, -16, -6, 9.5, 7.5, furLight, fur, furDark);
+  drawTigerPaw(ctx, -14, -4, belly, false);
 
-  // Tiger Head (Pointed Ears, Mane Ruff, Fangs, Fierce Eyes)
+  // Near Muscular Foreleg + Retractable Ivory Claws!
+  const fPawX = 34 + pawReach * 62;
+  const fPawY = -5 - pawReach * 72;
+  const fEl = solveIK(26, -56, fPawX, fPawY, 32, 32, -1);
+  drawSculptedSegment(ctx, 26, -56, fEl.x, fEl.y, 14, 10, furLight, fur, furDark);
+  drawSculptedSegment(ctx, fEl.x, fEl.y, fPawX, fPawY, 9.5, 8, furLight, fur, furDark);
+  drawTigerPaw(ctx, fPawX, fPawY, belly, pawReach > 0.2);
+
+  // Detailed Realistic Predator Tiger Head!
   ctx.save();
-  ctx.translate(42, -74);
-  // Ears
+  ctx.translate(46, -80);
+  // Rounded Predator Ears with dark back
+  ctx.fillStyle = stripe; ctx.strokeStyle = "#181410"; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.ellipse(-10, -21, 7, 8, -0.35, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   ctx.fillStyle = fur;
-  ctx.beginPath(); ctx.moveTo(-12, -16); ctx.lineTo(-18, -32); ctx.lineTo(-2, -22); ctx.closePath(); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(2, -18); ctx.lineTo(6, -34); ctx.lineTo(14, -20); ctx.closePath(); ctx.fill();
-  // Main Head
-  ctx.fillStyle = fur;
-  ctx.beginPath(); ctx.arc(0, 0, 21, 0, Math.PI * 2); ctx.fill();
-  // Cheek Fur (white)
-  ctx.fillStyle = belly;
-  ctx.beginPath(); ctx.ellipse(10, 8, 12, 9, 0, 0, Math.PI * 2); ctx.fill();
-  // Forehead Stripes
-  ctx.strokeStyle = stripe; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.ellipse(4, -22, 7.5, 8.5, 0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#e8b4a8";
+  ctx.beginPath(); ctx.ellipse(4, -21, 4, 4.5, 0.2, 0, Math.PI * 2); ctx.fill();
+
+  // Main Sculpted Skull + Cheek Ruff
+  const headG = ctx.createLinearGradient(-16, -20, 26, 18);
+  headG.addColorStop(0, furLight); headG.addColorStop(0.55, fur); headG.addColorStop(1, furDark);
+  ctx.fillStyle = headG; ctx.strokeStyle = "#181410"; ctx.lineWidth = 1.8;
   ctx.beginPath();
-  ctx.moveTo(-6, -18); ctx.lineTo(2, -10);
-  ctx.moveTo(4, -19); ctx.lineTo(6, -10);
-  ctx.stroke();
-  // Glowing Fierce Eye
+  ctx.moveTo(-18, -10);
+  ctx.quadraticCurveTo(0, -26, 20, -12);
+  ctx.lineTo(29, -2);
+  ctx.quadraticCurveTo(30, 8, 21, 12);
+  ctx.lineTo(6, 17);
+  ctx.lineTo(-10, 16); // Cheek ruff
+  ctx.lineTo(-18, 6);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+
+  // White Cheek Fur & Muzzle Pads
+  ctx.fillStyle = belly;
+  ctx.beginPath(); ctx.ellipse(8, 9, 13, 8.5, 0.08, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(20, 4, 8, 6, 0, 0, Math.PI * 2); ctx.fill();
+
+  // Forehead & Cheek Stripes
+  ctx.fillStyle = stripe;
+  ctx.beginPath(); ctx.moveTo(-6, -19); ctx.lineTo(0, -19); ctx.lineTo(2, -9); ctx.lineTo(-3, -10); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(5, -20); ctx.lineTo(10, -18); ctx.lineTo(8, -10); ctx.lineTo(4, -11); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-13, 3); ctx.lineTo(-2, 7); ctx.lineTo(-4, 11); ctx.lineTo(-15, 7); ctx.fill();
+
+  // Fierce Glowing Amber Eye
+  ctx.fillStyle = "#121212";
+  ctx.beginPath(); ctx.ellipse(11, -6, 6.5, 3.8, -0.22, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = "#ffd32a";
-  ctx.beginPath(); ctx.ellipse(9, -6, 5, 3, -0.2, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "#000";
-  ctx.fillRect(10, -7, 2, 3);
-  // Snout & Roaring Jaws with Fangs
-  ctx.fillStyle = "#ff7675";
-  ctx.beginPath(); ctx.arc(20, 2, 3.5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(11.5, -6, 4.8, 2.7, -0.22, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#000"; ctx.fillRect(11.5, -8, 1.8, 4);
+
+  // Pink/Dark Tiger Nose + Whiskers
+  ctx.fillStyle = "#c44569";
+  ctx.beginPath(); ctx.moveTo(26, -3); ctx.lineTo(30, 1); ctx.lineTo(25, 3); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.72)"; ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(19, 6); ctx.lineTo(34, 4);
+  ctx.moveTo(18, 8); ctx.lineTo(33, 9);
+  ctx.stroke();
+
+  // Roaring Jaws & Canine Fangs
   if (mouthOpen > 0.2) {
-    ctx.fillStyle = "#6c0a16";
-    ctx.beginPath(); ctx.ellipse(15, 11, 10, 8 * mouthOpen, 0.1, 0, Math.PI * 2); ctx.fill();
-    // Fangs
-    ctx.fillStyle = "#fff";
-    ctx.beginPath(); ctx.moveTo(18, 5); ctx.lineTo(20, 12); ctx.lineTo(23, 5); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(16, 17); ctx.lineTo(18, 11); ctx.lineTo(20, 17); ctx.fill();
+    ctx.fillStyle = "#5c0914";
+    ctx.strokeStyle = "#181410"; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(18, 13, 10, 8.5 * mouthOpen, 0.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath(); ctx.moveTo(21, 6); ctx.lineTo(23, 14); ctx.lineTo(26, 6); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(18, 20); ctx.lineTo(20, 13); ctx.lineTo(22, 20); ctx.fill();
   }
   ctx.restore();
 
   ctx.restore();
 
-  // Tiger Bespoke Claw & Roar VFX!
+  // Tiger Claw & Roar VFX
   if (f.state === "Attack") {
     if ((f.moveType === "jab" || f.moveType === "kick") && p > 0.18 && p < 0.78) {
-      // 3-Line Savage Claw Slash Arcs!
       ctx.save();
       ctx.strokeStyle = pal.energy;
-      ctx.shadowColor = "#ff4757";
-      ctx.shadowBlur = 10;
-      ctx.lineWidth = 5;
+      ctx.shadowColor = "#ff4757"; ctx.shadowBlur = 12;
+      ctx.lineWidth = 5.5;
       for (let i = -1; i <= 1; i++) {
-        ctx.beginPath();
-        ctx.arc(46, -68 + i * 14, 62, -0.85, 0.55);
-        ctx.stroke();
+        ctx.beginPath(); ctx.arc(48, -72 + i * 14, 65, -0.85, 0.55); ctx.stroke();
       }
       ctx.restore();
     } else if (f.moveType === "hadoken" && p > 0.18 && p < 0.65) {
-      // Expanding Roar Sonic Rings from Jaws
       for (let i = 0; i < 3; i++) {
-        const r = 18 + ((p * 120 + i * 26) % 78);
-        ctx.strokeStyle = `rgba(255, 159, 26, ${1 - r / 90})`;
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(68, -72, r, -0.65, 0.65);
-        ctx.stroke();
+        const r = 20 + ((p * 125 + i * 26) % 82);
+        ctx.strokeStyle = `rgba(255, 159, 26, ${1 - r / 95})`; ctx.lineWidth = 4.5;
+        ctx.beginPath(); ctx.arc(72, -76, r, -0.65, 0.65); ctx.stroke();
       }
     } else if (f.moveType === "super" && p > 0.2 && p < 0.88) {
-      // FERAL TIGER RAMPAGE: Huge X-Shaped Blazing Claw Slashes!
       ctx.save();
       ctx.strokeStyle = "#ff4757";
-      ctx.shadowColor = "#ffd32a";
-      ctx.shadowBlur = 14;
-      ctx.lineWidth = 8;
+      ctx.shadowColor = "#ffd32a"; ctx.shadowBlur = 16; ctx.lineWidth = 8.5;
       for (let i = 0; i < 4; i++) {
-        const sx = 80 + i * 72;
-        const sy = -85 + (i % 2 === 0 ? -15 : 15);
+        const sx = 82 + i * 74;
+        const sy = -88 + (i % 2 === 0 ? -15 : 15);
         ctx.beginPath();
-        ctx.moveTo(sx - 44, sy - 44); ctx.lineTo(sx + 44, sy + 44);
-        ctx.moveTo(sx + 44, sy - 44); ctx.lineTo(sx - 44, sy + 44);
+        ctx.moveTo(sx - 46, sy - 46); ctx.lineTo(sx + 46, sy + 46);
+        ctx.moveTo(sx + 46, sy - 46); ctx.lineTo(sx - 46, sy + 46);
         ctx.stroke();
       }
       ctx.restore();
@@ -1164,30 +1657,25 @@ function drawTiger(ctx, f, pal, timeSec) {
   }
 }
 
-function drawRoundedRect(ctx, x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
-}
-
-function drawHumanoidLimb(ctx, x1, y1, cx, cy, x2, y2, color, width) {
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  ctx.beginPath();
-  ctx.moveTo(x1, y1);
-  ctx.lineTo(cx, cy);
-  ctx.lineTo(x2, y2);
-  ctx.stroke();
+function drawTigerPaw(ctx, x, y, color, showClaws) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = color;
+  ctx.strokeStyle = "#181410";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.ellipse(4, 0, 11, 7, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  if (showClaws) {
+    ctx.fillStyle = "#fffef5";
+    for (let i = -1; i <= 1; i++) {
+      ctx.beginPath();
+      ctx.moveTo(12, i * 4.5 - 1.5);
+      ctx.quadraticCurveTo(23, i * 5.5, 21, i * 6 + 4);
+      ctx.lineTo(12, i * 4.5 + 2);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+  }
+  ctx.restore();
 }
 
 /* =========================================================================
@@ -1200,7 +1688,6 @@ export function drawProjectile(ctx, p, timeSec) {
   const color = p.color || "#00d2d3";
 
   if (kind === "fireball") {
-    // Wizard Fireball
     const tail = ctx.createLinearGradient(p.x - dir * 82, p.y, p.x, p.y);
     tail.addColorStop(0, "rgba(255, 71, 87, 0)");
     tail.addColorStop(1, "#ff6b2b");
@@ -1210,80 +1697,41 @@ export function drawProjectile(ctx, p, timeSec) {
     ctx.fill();
 
     const g = ctx.createRadialGradient(p.x, p.y, 4, p.x, p.y, p.radius + 8);
-    g.addColorStop(0, "#fffde7");
-    g.addColorStop(0.45, "#ffa502");
-    g.addColorStop(0.8, "#ff4757");
-    g.addColorStop(1, "rgba(255, 71, 87, 0)");
+    g.addColorStop(0, "#fffde7"); g.addColorStop(0.45, "#ffa502");
+    g.addColorStop(0.8, "#ff4757"); g.addColorStop(1, "rgba(255, 71, 87, 0)");
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(p.x, p.y, p.radius + 8, 0, Math.PI * 2); ctx.fill();
   } else if (kind === "windCrescent") {
-    // Taekwondo Wind Slash Blade
-    ctx.translate(p.x, p.y);
-    ctx.scale(dir, 1);
-    ctx.strokeStyle = "#18dcff";
-    ctx.shadowColor = "#18dcff";
-    ctx.shadowBlur = 12;
-    ctx.lineWidth = 9;
-    ctx.beginPath();
-    ctx.arc(-14, 0, 34, -Math.PI * 0.42, Math.PI * 0.42);
-    ctx.stroke();
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 4;
-    ctx.stroke();
+    ctx.translate(p.x, p.y); ctx.scale(dir, 1);
+    ctx.strokeStyle = "#18dcff"; ctx.shadowColor = "#18dcff"; ctx.shadowBlur = 12; ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.arc(-14, 0, 34, -Math.PI * 0.42, Math.PI * 0.42); ctx.stroke();
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 4; ctx.stroke();
   } else if (kind === "boomerang") {
-    // Kangaroo Spinning Outback Boomerang
-    ctx.translate(p.x, p.y);
-    ctx.rotate(timeSec * 18 * dir);
-    ctx.strokeStyle = "#ffd32a";
-    ctx.shadowColor = "#ffa502";
-    ctx.shadowBlur = 8;
-    ctx.lineWidth = 9;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(-22, -16);
-    ctx.quadraticCurveTo(10, -4, -18, 20);
-    ctx.stroke();
-    ctx.strokeStyle = "#ff4757";
-    ctx.lineWidth = 3;
-    ctx.stroke();
+    ctx.translate(p.x, p.y); ctx.rotate(timeSec * 18 * dir);
+    ctx.strokeStyle = "#ffd32a"; ctx.shadowColor = "#ffa502"; ctx.shadowBlur = 8; ctx.lineWidth = 9; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(-22, -16); ctx.quadraticCurveTo(10, -4, -18, 20); ctx.stroke();
+    ctx.strokeStyle = "#ff4757"; ctx.lineWidth = 3; ctx.stroke();
   } else if (kind === "roarWave") {
-    // Tiger Golden Roar Sonic Shockwave
-    ctx.translate(p.x, p.y);
-    ctx.scale(dir, 1);
+    ctx.translate(p.x, p.y); ctx.scale(dir, 1);
     for (let i = 0; i < 3; i++) {
       ctx.strokeStyle = i === 0 ? "#fff200" : "#ff9f1a";
       ctx.lineWidth = 6 - i * 1.5;
-      ctx.beginPath();
-      ctx.arc(-i * 14, 0, 34 - i * 5, -Math.PI * 0.45, Math.PI * 0.45);
-      ctx.stroke();
+      ctx.beginPath(); ctx.arc(-i * 14, 0, 34 - i * 5, -Math.PI * 0.45, Math.PI * 0.45); ctx.stroke();
     }
   } else if (kind === "shockwave") {
-    // Boxer Shockwave Fist Wave
-    ctx.translate(p.x, p.y);
-    ctx.scale(dir, 1);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 7;
-    ctx.beginPath();
-    ctx.arc(-8, 0, 26, -Math.PI * 0.4, Math.PI * 0.4);
-    ctx.stroke();
+    ctx.translate(p.x, p.y); ctx.scale(dir, 1);
+    ctx.strokeStyle = color; ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.arc(-8, 0, 26, -Math.PI * 0.4, Math.PI * 0.4); ctx.stroke();
   } else {
-    // Classic Hadoken Energy Orb
     const tailGrad = ctx.createLinearGradient(p.x - dir * 70, p.y, p.x, p.y);
-    tailGrad.addColorStop(0, "rgba(30,144,255,0)");
-    tailGrad.addColorStop(1, color);
+    tailGrad.addColorStop(0, "rgba(30,144,255,0)"); tailGrad.addColorStop(1, color);
     ctx.fillStyle = tailGrad;
-    ctx.beginPath();
-    ctx.ellipse(p.x - dir * 24, p.y, 44, 18, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.ellipse(p.x - dir * 24, p.y, 44, 18, 0, 0, Math.PI * 2); ctx.fill();
 
     const g = ctx.createRadialGradient(p.x, p.y, 4, p.x, p.y, p.radius + 8);
-    g.addColorStop(0, "#ffffff");
-    g.addColorStop(0.5, color);
-    g.addColorStop(1, "rgba(30,144,255,0)");
+    g.addColorStop(0, "#ffffff"); g.addColorStop(0.5, color); g.addColorStop(1, "rgba(30,144,255,0)");
     ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.radius + 8, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.radius + 8, 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
 }

@@ -30,20 +30,20 @@ const PRESET_CHECKLIST_GUIDES = {
     dodge: (th) => `고개 ±${th}° 기울이기`
   },
   upper: {
-    jab: "한 팔 앞/옆으로 빠르게 펀치!",
-    kick: "한 손 머리 위로 강하게 어퍼컷!",
-    hadoken: "양손을 가슴 앞으로 모으기 (장풍)",
-    guard: "양팔 얼굴/가슴 앞 교차 가드",
-    super: "양팔 머리 위로 번쩍 만세!",
-    dodge: () => "상체를 좌/우로 크게 스웨이 이동"
+    jab: "한 팔을 어깨 높이로 빠르게 펀치! (정지 시 미발동)",
+    kick: "한 손만 머리 위로 높이 치켜올리기 (어퍼컷)",
+    hadoken: "양손을 모아 가슴 앞으로 팔 쭉 뻗기 (장풍)",
+    guard: "양손을 얼굴 앞으로 바짝 올리기 (팔꿈치 굽힘)",
+    super: "양팔을 머리 위로 쭉 뻗어 만세! (0.2초 유지)",
+    dodge: () => "영점 기준선에서 상체 좌/우 이동 후 복귀"
   },
   full: {
-    jab: "한 팔 앞/옆으로 빠르게 펀치!",
-    kick: "무릎/발을 골반 높이로 실제 발차기!",
-    hadoken: "양손을 가슴 앞으로 모으기 (장풍)",
-    guard: "양팔 가슴 앞 교차 가드",
-    super: "양팔 머리 위로 번쩍 만세!",
-    dodge: () => "전신 좌/우 사이드 스텝 회피"
+    jab: "한 팔을 어깨 높이로 빠르게 펀치! (정지 시 미발동)",
+    kick: "무릎을 골반 높이까지 확실히 들어 발차기!",
+    hadoken: "양손을 모아 가슴 앞으로 팔 쭉 뻗기 (장풍)",
+    guard: "양손을 얼굴 앞으로 바짝 올리기 (팔꿈치 굽힘)",
+    super: "양팔을 머리 위로 쭉 뻗어 만세! (0.2초 유지)",
+    dodge: () => "영점 기준선에서 좌/우 사이드 스텝 후 복귀"
   }
 };
 
@@ -187,6 +187,7 @@ async function setCapturePreset(preset) {
 
   // Auto-enable Stand Big HUD when selecting 1.2m/2.0m stand presets
   setStandHud(info.standHud);
+  document.getElementById("btn-hud-calibrate").style.display = preset === "hand" ? "none" : "inline-block";
 
   // Update calibration checklist descriptions
   const guide = PRESET_CHECKLIST_GUIDES[preset];
@@ -781,6 +782,15 @@ document.getElementById("btn-lobby-start").addEventListener("click", () => {
 });
 
 // Game HUD Tools
+document.getElementById("btn-hud-calibrate").addEventListener("click", () => {
+  app.sound.unlock();
+  app.vision.calibratePoseCenter();
+  app.sound.play("checkOk");
+  const localF = app.battle.getLocalFighter();
+  if (localF) {
+    app.battle.addFloatingText(localF.x, localF.y - 165, "영점 재측정 (0.6초 정지)", "#2ed573", 22);
+  }
+});
 document.getElementById("btn-stand-hud").addEventListener("click", () => {
   setStandHud(!app.standHud);
 });

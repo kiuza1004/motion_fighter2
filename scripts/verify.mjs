@@ -7,6 +7,7 @@ import { CHARACTERS, getCharacterById } from "../js/config/characters.js";
 import { STAGES } from "../js/config/stages.js";
 import { BattleEngine } from "../js/engine/battleEngine.js";
 import { CAPTURE_PRESETS } from "../js/vision/visionManager.js";
+import { PoseVisionProcessor } from "../js/vision/poseVision.js";
 
 const root = process.cwd();
 
@@ -112,5 +113,123 @@ clientEngine.startMatch({
 clientEngine.applyNetState(snap);
 assert.strictEqual(clientEngine.fighters.length, 4);
 console.log("   OK (All battle modes & net sync passed)");
+
+console.log("5) Testing PoseVisionProcessor anti-false-positive & background rejection...");
+function makePose(cx = 0.36, overrides = {}, jitter = 0) {
+  const j = (seed) => (Math.sin(seed * 12.9898) * jitter);
+  const lm = Array.from({ length: 33 }, () => ({ x: cx, y: 0.5, z: 0, visibility: 0.95 }));
+  // Standard relaxed standing human centered at cx (off-center 0.36 to prove baseline works!)
+  lm[0]  = { x: cx + j(1),        y: 0.22 + j(2), z: 0,    visibility: 0.95 }; // nose
+  lm[11] = { x: cx + 0.10 + j(3), y: 0.34 + j(4), z: 0,    visibility: 0.95 }; // lShoulder
+  lm[12] = { x: cx - 0.10 + j(5), y: 0.34 + j(6), z: 0,    visibility: 0.95 }; // rShoulder
+  lm[13] = { x: cx + 0.13 + j(7), y: 0.48 + j(8), z: 0,    visibility: 0.92 }; // lElbow (relaxed)
+  lm[14] = { x: cx - 0.13 + j(9), y: 0.48 + j(10),z: 0,    visibility: 0.92 }; // rElbow (relaxed)
+  lm[15] = { x: cx + 0.12 + j(11),y: 0.62 + j(12),z: 0,    visibility: 0.90 }; // lWrist (down at side)
+  lm[16] = { x: cx - 0.12 + j(13),y: 0.62 + j(14),z: 0,    visibility: 0.90 }; // rWrist (down at side)
+  lm[23] = { x: cx + 0.08,        y: 0.58,        z: 0,    visibility: 0.90 }; // lHip
+  lm[24] = { x: cx - 0.08,        y: 0.58,        z: 0,    visibility: 0.90 }; // rHip
+  lm[25] = { x: cx + 0.08,        y: 0.76,        z: 0,    visibility: 0.88 }; // lKnee
+  lm[26] = { x: cx - 0.08,        y: 0.76,        z: 0,    visibility: 0.88 }; // rKnee
+  lm[27] = { x: cx + 0.08,        y: 0.92,        z: 0,    visibility: 0.85 }; // lAnkle
+  lm[28] = { x: cx - 0.08,        y: 0.92,        z: 0,    visibility: 0.85 }; // rAnkle
+  for (const [k, v] of Object.entries(overrides)) {
+    lm[Number(k)] = { ...lm[Number(k)], ...v };
+  }
+  return lm;
+}
+
+for (const preset of ["upper", "full"]) {
+  const pose = new PoseVisionProcessor();
+  pose.setPreset(preset);
+  const fired = [];
+  let t = 0;
+
+  // 5a. 100 frames completely still (off-center + webcam jitter) -> MUST fire 0 times!
+  for (let i = 0; i < 100; i++) {
+    t += 55;
+    pose.evaluateLandmarks(makePose(0.36, {}, 0.006), t, (a) => fired.push(a));
+  }
+  assert.strictEqual(fired.length, 0, `[${preset}] Still human triggered false actions: ${fired.join(",")}`);
+
+  // 5b. 40 frames hands resting on desk/lap -> MUST fire 0 times!
+  for (let i = 0; i < 40; i++) {
+    t += 55;
+    pose.evaluateLandmarks(makePose(0.36, {
+      15: { x: 0.40, y: 0.55 },
+      16: { x: 0.32, y: 0.55 }
+    }, 0.004), t, (a) => fired.push(a));
+  }
+  assert.strictEqual(fired.length, 0, `[${preset}] Resting hands triggered false actions: ${fired.join(",")}`);
+
+  // 5c. 30 frames phantom low-visibility background -> MUST reject & fire 0 times!
+  for (let i = 0; i < 30; i++) {
+    t += 55;
+    const phantom = makePose(0.5, { 11: { visibility: 0.25 }, 12: { visibility: 0.3 } });
+    const res = pose.evaluateLandmarks(phantom, t, (a) => fired.push(a));
+    assert.strictEqual(res.distanceOk, false);
+  }
+  assert.strictEqual(fired.length, 0, `[${preset}] Background noise triggered false actions: ${fired.join(",")}`);
+
+  // Return to valid standing pose for 5 frames
+  for (let i = 0; i < 5; i++) {
+    t += 55;
+    pose.evaluateLandmarks(makePose(0.36), t, (a) => fired.push(a));
+  }
+
+  // 5d. Intentional Fast Punch -> MUST trigger jab ONCE (not spam while held extended!)
+  t += 55;
+  pose.evaluateLandmarks(makePose(0.36, {
+    13: { x: 0.56, y: 0.34 },
+    15: { x: 0.72, y: 0.34, z: -0.35 }
+  }), t, (a) => fired.push(a));
+  for (let i = 0; i < 10; i++) {
+    t += 55;
+    pose.evaluateLandmarks(makePose(0.36, {
+      13: { x: 0.56, y: 0.34 },
+      15: { x: 0.72, y: 0.34, z: -0.35 }
+    }), t, (a) => fired.push(a));
+  }
+  assert.deepStrictEqual(fired, ["jab"], `[${preset}] Expected single jab, got: ${fired.join(",")}`);
+
+  // Return to neutral
+  for (let i = 0; i < 6; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
+
+  // 5e. Intentional High Face Guard (elbows bent, hands up near face) -> MUST trigger guard!
+  const guardFired = [];
+  for (let i = 0; i < 5; i++) {
+    t += 55;
+    pose.evaluateLandmarks(makePose(0.36, {
+      13: { x: 0.48, y: 0.44 },
+      14: { x: 0.24, y: 0.44 },
+      15: { x: 0.39, y: 0.28 },
+      16: { x: 0.33, y: 0.28 }
+    }), t, (a) => guardFired.push(a));
+  }
+  assert(guardFired.includes("guard"), `[${preset}] Intentional high guard failed to trigger`);
+
+  // Return to neutral
+  for (let i = 0; i < 6; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
+
+  // 5f. Intentional Dodge Right (shift body X clearly vs baseline) -> MUST trigger ONCE (no spam!)
+  const dodgeFired = [];
+  for (let i = 0; i < 15; i++) {
+    t += 55;
+    // Mirrored X: shifting bodyCenterX negative from 0.36 to 0.19 yields positive offset -> dodgeRight
+    pose.evaluateLandmarks(makePose(0.19), t, (a) => dodgeFired.push(a));
+  }
+  assert.deepStrictEqual(dodgeFired, ["dodgeRight"], `[${preset}] Expected single dodgeRight, got: ${dodgeFired.join(",")}`);
+
+  // 5g. Full-body intentional Knee Kick
+  if (preset === "full") {
+    for (let i = 0; i < 8; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
+    const kickFired = [];
+    for (let i = 0; i < 6; i++) {
+      t += 55;
+      pose.evaluateLandmarks(makePose(0.36, { 25: { x: 0.44, y: 0.56 } }), t, (a) => kickFired.push(a));
+    }
+    assert.deepStrictEqual(kickFired, ["kick"], `[full] Expected single knee kick, got: ${kickFired.join(",")}`);
+  }
+}
+console.log("   OK (0 false positives during stillness/resting/background, all intentional poses verified!)");
 
 console.log("ALL VERIFICATION CHECKS PASSED!");

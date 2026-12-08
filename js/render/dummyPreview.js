@@ -150,8 +150,8 @@ export function renderCharacterPortrait(canvas, charId, timeSec = 0) {
     telegraphTimer: 0
   };
   ctx.save();
-  const s = Math.min(w / 170, h / 195);
-  ctx.translate(w * 0.5, h * 0.88);
+  const s = Math.min(w / 182, h / 212);
+  ctx.translate(w * 0.5, h * 0.90);
   ctx.scale(s, s);
   f.x = 0;
   f.y = 0;
