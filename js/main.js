@@ -6,15 +6,16 @@
  * - 2~4인 WebRTC P2P 멀티플레이 로비 및 30Hz 상태 동기화
  */
 
-import { CHARACTERS, getCharacterById } from "./config/characters.js?v=3.0.0";
-import { STAGES, getStageById } from "./config/stages.js?v=3.0.0";
-import { SoundEngine } from "./audio/soundEngine.js?v=3.0.0";
-import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=3.0.0";
-import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=3.0.0";
-import { BattleEngine } from "./engine/battleEngine.js?v=3.0.0";
-import { NetworkManager } from "./net/networkManager.js?v=3.0.0";
-import { getMotionIconSvg } from "./ui/motionIcons.js?v=3.0.0";
-import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=3.0.0";
+import { CHARACTERS, getCharacterById } from "./config/characters.js?v=4.0.0";
+import { STAGES, getStageById } from "./config/stages.js?v=4.0.0";
+import { SoundEngine } from "./audio/soundEngine.js?v=4.0.0";
+import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=4.0.0";
+import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=4.0.0";
+import { BattleEngine } from "./engine/battleEngine.js?v=4.0.0";
+import { NetworkManager } from "./net/networkManager.js?v=4.0.0";
+import { getMotionIconSvg } from "./ui/motionIcons.js?v=4.0.0";
+import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=4.0.0";
+import { MatchRecorder } from "./media/matchRecorder.js?v=4.0.0";
 
 const MODE_DESCRIPTIONS = {
   hybrid: "전면 카메라 모션 인식 + 하단 아케이드 버튼 동시 작동 (급박한 순간 비상 터치 지원)",
@@ -54,11 +55,14 @@ const PRESET_CHECKLIST_GUIDES = {
 
 const app = {
   currentScreen: "title",
+  prevScreenBeforeGuide: "title",
   controlMode: "hybrid",    // hybrid | motion | button
   capturePreset: "hand",    // hand | upper | full
   standHud: false,
-  skeletonOnlyPip: true,    // Default ON in combat to eliminate GPU video compositing contention!
+  skeletonOnlyPip: true,
   showPerfHud: true,
+  speedOptions: [1.0, 1.25, 1.5],
+  speedIdx: 1, // Default: 1.25x fast arcade combat!
 
   selectedCharId: "karate",
   selectedCpuCharId: "random",
@@ -70,6 +74,7 @@ const app = {
   sound: new SoundEngine(),
   vision: new VisionManager(),
   net: new NetworkManager(),
+  recorder: null,
   dummy: new DummyPreview(document.getElementById("dummy-canvas")),
   demoPlayer: new MotionDemoPlayer(document.getElementById("demo-canvas"), (nextAction) => {
     app.watchingAction = nextAction;
@@ -309,6 +314,7 @@ app.vision.onConfirmedAction = (action) => {
  * 3. UNIFIED LOCAL ACTION DISPATCH (Offline / Host / Client)
  * ========================================================================= */
 function dispatchLocalPlayerAction(action) {
+  if (app.battle.netRole === "spectator") return;
   if (app.battle.netRole === "client") {
     app.net.sendClientInput(action);
   } else {
@@ -356,9 +362,16 @@ const hudCache = {
   multiHp: []
 };
 
-function renderBattleHUD({ roundTimer, fighters, localFighter }) {
+function renderBattleHUD({ isTraining, roundTimer, fighters, localFighter, trainingInfo }) {
   const hudDom = getHudDom();
-  const timerStr = String(Math.ceil(roundTimer)).padStart(2, "0");
+  const timerStr = isTraining ? "∞" : String(Math.ceil(roundTimer)).padStart(2, "0");
+
+  if (isTraining && trainingInfo) {
+    const logEl = document.getElementById("training-log");
+    if (logEl && trainingInfo.lastMove) {
+      logEl.textContent = `최근 기술: ${trainingInfo.lastMove} | 콤보: ${trainingInfo.comboHits} HITS (누적 -${trainingInfo.comboDmg})`;
+    }
+  }
 
   if (fighters.length <= 2) {
     if (hudCache.modeKey !== "1v1") {
@@ -481,14 +494,26 @@ app.net.onStatus = (msg, isError) => {
 };
 
 app.net.onLobbyUpdate = (view) => {
-  const inRoom = view.role === "host" || view.role === "client";
+  const inRoom = view.role === "host" || view.role === "client" || view.role === "spectator";
   document.getElementById("lobby-entry-panel").style.display = inRoom ? "none" : "flex";
   document.getElementById("lobby-room-panel").style.display = inRoom ? "flex" : "none";
   if (!inRoom) return;
 
   document.getElementById("lobby-room-code").textContent = view.roomCode;
   document.getElementById("lobby-role-badge").textContent =
-    view.role === "host" ? "👑 방장 (Host)" : `🎮 참가자 (P${view.localSlot + 1})`;
+    view.role === "host" ? "👑 방장 (Host)" :
+    view.role === "spectator" ? "👁️ 관전자" :
+    `🎮 참가자 (P${view.localSlot + 1})`;
+
+  const specBar = document.getElementById("lobby-spectators-bar");
+  const specList = view.spectators || [];
+  if (specList.length > 0) {
+    specBar.style.display = "block";
+    document.getElementById("lobby-spectators-text").textContent =
+      `${specList.length}명 (${specList.map(s => s.name).join(", ")})`;
+  } else {
+    specBar.style.display = "none";
+  }
 
   const isHost = view.role === "host";
   document.getElementById("host-room-controls").style.display = isHost ? "flex" : "none";
@@ -554,7 +579,7 @@ app.net.onLobbyUpdate = (view) => {
 app.net.onStartMatch = (config) => {
   app.lastMatchConfig = {
     ...config,
-    netRole: "client",
+    netRole: app.net.role === "spectator" ? "spectator" : "client",
     localSlot: app.net.localSlot
   };
   launchBattle(app.lastMatchConfig);
@@ -569,7 +594,7 @@ app.net.onRemoteGuard = (slotIndex, active) => {
 };
 
 app.net.onStateSnapshot = (snap) => {
-  if (app.currentScreen === "game" && app.battle.netRole === "client") {
+  if (app.currentScreen === "game" && (app.battle.netRole === "client" || app.battle.netRole === "spectator")) {
     app.battle.applyNetState(snap);
   }
 };
@@ -620,21 +645,75 @@ function buildOfflineMatchConfig() {
   };
 }
 
+function buildTrainingMatchConfig() {
+  const dummyChar = app.selectedCpuCharId !== "random"
+    ? app.selectedCpuCharId
+    : (CHARACTERS.find(c => c.id !== app.selectedCharId)?.id || "karate");
+  return {
+    matchMode: "training",
+    isTraining: true,
+    stageId: app.selectedStageId,
+    netRole: "offline",
+    localSlot: 0,
+    roster: [
+      { slotIndex: 0, charId: app.selectedCharId, label: "P1 (연습)", isCpu: false, team: null },
+      { slotIndex: 1, charId: dummyChar, label: "연습 상대", isCpu: true, team: null }
+    ]
+  };
+}
+
+function updateRecordButtonUI() {
+  const btn = document.getElementById("btn-record-toggle");
+  if (!btn || !app.recorder) return;
+  if (app.recorder.recording) {
+    btn.classList.add("recording");
+    btn.textContent = `⏹ REC ${app.recorder.getElapsedLabel()}`;
+  } else {
+    btn.classList.remove("recording");
+    btn.textContent = "⏺ 녹화";
+  }
+}
+
 function launchBattle(config) {
   app.lastMatchConfig = config;
+  app.battle.gameSpeed = app.speedOptions[app.speedIdx];
   app.battle.startMatch(config);
   switchScreen("game");
   updateActionButtonLabels();
+
+  const isSpec = config.netRole === "spectator";
+  const isTrain = !!config.isTraining || config.matchMode === "training";
+  document.getElementById("spectator-banner").classList.toggle("hidden", !isSpec);
+  document.getElementById("training-bar").classList.toggle("hidden", !isTrain);
+  document.getElementById("touch-controls").classList.toggle("hidden", isSpec || app.controlMode === "motion");
+  if (isSpec) {
+    app.vision.stopCameraCompletely();
+    document.getElementById("pip-box").classList.add("hidden");
+  }
+
+  // Auto-start match recording for regular battles (not training unless manually clicked)
+  if (app.recorder) {
+    app.recorder.stop().then(() => {
+      if (!isTrain && app.recorder.autoRecord && app.recorder.isSupported()) {
+        app.recorder.start();
+      }
+      updateRecordButtonUI();
+    });
+  }
 }
 
 async function switchScreen(target) {
+  if (app.currentScreen === "game" && target !== "game" && app.recorder?.recording) {
+    await app.recorder.stop();
+    updateRecordButtonUI();
+  }
   app.currentScreen = target;
   document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
   document.getElementById(`${target}-screen`).classList.add("active");
   document.getElementById("pause-modal").classList.remove("show");
   document.getElementById("result-modal").classList.remove("show");
 
-  if (target === "title" || target === "select" || target === "lobby") {
+  if (target === "title" || target === "select" || target === "lobby" || target === "guide") {
     app.battle.running = false;
     app.vision.stopCameraCompletely();
     if (target === "title") app.net.disconnect();
@@ -648,7 +727,9 @@ async function switchScreen(target) {
       document.getElementById("test-overlay-canvas")
     );
   } else if (target === "game") {
-    setControlMode(app.controlMode);
+    if (app.battle.netRole !== "spectator") {
+      setControlMode(app.controlMode);
+    }
   }
 }
 
@@ -725,7 +806,7 @@ function updateTiltMeterZones() {
 /* =========================================================================
  * 8. RESULT MODAL & EVENT BINDINGS
  * ========================================================================= */
-function showResultModal(res) {
+async function showResultModal(res) {
   const title = document.getElementById("result-title");
   title.textContent = res.headline || (res.localWon ? "🏆 YOU WIN!" : "💀 DEFEAT");
   title.style.color = res.localWon ? "#ffd32a" : "#ff4757";
@@ -733,7 +814,26 @@ function showResultModal(res) {
   document.getElementById("stat-combo").textContent = `${res.stats?.maxCombo || 0} HITS`;
   document.getElementById("stat-jguard").textContent = `${res.stats?.justGuards || 0}회`;
   document.getElementById("stat-pdodge").textContent = `${res.stats?.perfectDodges || 0}회`;
-  document.getElementById("btn-rematch").style.display = app.battle.netRole === "client" ? "none" : "block";
+  const isViewer = app.battle.netRole === "client" || app.battle.netRole === "spectator";
+  document.getElementById("btn-rematch").style.display = isViewer ? "none" : "block";
+
+  // Finalize match recording & show embedded Replay Video Player!
+  const replayBox = document.getElementById("replay-box");
+  const replayVideo = document.getElementById("replay-video");
+  document.getElementById("replay-status").textContent = "";
+  if (app.recorder) {
+    const rec = await app.recorder.stop();
+    updateRecordButtonUI();
+    if (rec?.url) {
+      replayVideo.src = rec.url;
+      replayBox.classList.remove("hidden");
+    } else {
+      replayBox.classList.add("hidden");
+    }
+  } else {
+    replayBox.classList.add("hidden");
+  }
+
   document.getElementById("result-modal").classList.add("show");
 }
 
@@ -758,6 +858,10 @@ document.getElementById("btn-open-select").addEventListener("click", () => {
   app.sound.unlock();
   switchScreen("select");
 });
+document.getElementById("btn-open-training").addEventListener("click", () => {
+  app.sound.unlock();
+  launchBattle(buildTrainingMatchConfig());
+});
 document.getElementById("btn-open-lobby").addEventListener("click", () => {
   app.sound.unlock();
   switchScreen("lobby");
@@ -765,6 +869,27 @@ document.getElementById("btn-open-lobby").addEventListener("click", () => {
 document.getElementById("btn-open-test").addEventListener("click", () => {
   app.sound.unlock();
   switchScreen("test");
+});
+document.getElementById("btn-open-guide").addEventListener("click", () => {
+  app.sound.unlock();
+  app.prevScreenBeforeGuide = "title";
+  switchScreen("guide");
+});
+
+// Guide / Manual Screen Bindings
+document.getElementById("btn-guide-back").addEventListener("click", () => {
+  switchScreen(app.prevScreenBeforeGuide || "title");
+});
+document.getElementById("btn-guide-go-training").addEventListener("click", () => {
+  app.sound.unlock();
+  launchBattle(buildTrainingMatchConfig());
+});
+document.querySelectorAll("#guide-tabs .mode-tab").forEach(tab => {
+  tab.addEventListener("click", () => {
+    const key = tab.dataset.gtab;
+    document.querySelectorAll("#guide-tabs .mode-tab").forEach(b => b.classList.toggle("active", b === tab));
+    document.querySelectorAll(".guide-panel").forEach(p => p.classList.toggle("active", p.dataset.gpanel === key));
+  });
 });
 
 // Select Screen Bindings
@@ -779,6 +904,10 @@ document.querySelectorAll("#select-match-mode-group .hud-mode-btn").forEach(btn 
 });
 document.getElementById("select-cpu-char").addEventListener("change", (e) => {
   app.selectedCpuCharId = e.target.value;
+});
+document.getElementById("btn-select-training").addEventListener("click", () => {
+  app.sound.unlock();
+  launchBattle(buildTrainingMatchConfig());
 });
 document.getElementById("btn-select-start").addEventListener("click", () => {
   app.sound.unlock();
@@ -874,8 +1003,26 @@ document.getElementById("btn-join-room").addEventListener("click", async () => {
     transport,
     roomCode: code,
     charId: app.selectedCharId,
-    playerName: name
+    playerName: name,
+    spectate: false
   });
+});
+document.getElementById("btn-spectate-room").addEventListener("click", async () => {
+  app.sound.unlock();
+  const code = document.getElementById("input-room-code").value.trim();
+  const name = document.getElementById("lobby-player-name").value.trim() || "관전자";
+  const transport = document.getElementById("lobby-transport").value;
+  await app.net.joinRoom({
+    transport,
+    roomCode: code,
+    charId: app.selectedCharId,
+    playerName: name,
+    spectate: true
+  });
+});
+document.getElementById("btn-spectator-leave").addEventListener("click", () => {
+  app.net.disconnect();
+  switchScreen("lobby");
 });
 
 document.getElementById("btn-copy-code").addEventListener("click", () => {
@@ -911,7 +1058,78 @@ document.getElementById("btn-lobby-start").addEventListener("click", () => {
   });
 });
 
-// Game HUD Tools
+// Game HUD Tools (Recording, Speed, Close-Up Camera, Training Bar)
+document.getElementById("btn-record-toggle").addEventListener("click", async () => {
+  app.sound.unlock();
+  if (!app.recorder) return;
+  if (app.recorder.recording) {
+    const rec = await app.recorder.stop();
+    updateRecordButtonUI();
+    if (rec?.url) {
+      app.battle.addFloatingText(app.battle.arenaW / 2, 140, "🎬 녹화 저장 완료!", "#2ed573", 28);
+      if (app.battle.isTraining || app.battle.netRole === "spectator") {
+        // In training/spectator, offer immediate preview/download modal on manual stop!
+        showResultModal({
+          localWon: true,
+          headline: "🎬 녹화 영상 완료!",
+          desc: "녹화된 영상을 바로 다시 보거나 지인에게 공유할 수 있습니다.",
+          stats: { ...app.battle.stats }
+        });
+      }
+    }
+  } else {
+    if (!app.recorder.isSupported()) {
+      app.battle.addFloatingText(app.battle.arenaW / 2, 140, "브라우저 녹화 미지원", "#ff4757", 22);
+      return;
+    }
+    app.recorder.start();
+    updateRecordButtonUI();
+  }
+});
+
+document.getElementById("btn-speed-toggle").addEventListener("click", (e) => {
+  app.speedIdx = (app.speedIdx + 1) % app.speedOptions.length;
+  const spd = app.speedOptions[app.speedIdx];
+  app.battle.gameSpeed = spd;
+  e.currentTarget.textContent = `⚡${spd}x`;
+});
+
+document.getElementById("btn-cam-zoom-toggle").addEventListener("click", (e) => {
+  app.battle.dynamicCamEnabled = !app.battle.dynamicCamEnabled;
+  e.currentTarget.classList.toggle("active-toggle", app.battle.dynamicCamEnabled);
+});
+
+document.querySelectorAll(".train-dummy-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    app.battle.trainingDummyMode = btn.dataset.dmode;
+    document.querySelectorAll(".train-dummy-btn").forEach(b => b.classList.toggle("active-toggle", b === btn));
+  });
+});
+document.getElementById("btn-train-autosuper").addEventListener("click", (e) => {
+  app.battle.trainingAutoSuper = !app.battle.trainingAutoSuper;
+  e.currentTarget.classList.toggle("active-toggle", app.battle.trainingAutoSuper);
+});
+document.getElementById("btn-train-reset").addEventListener("click", () => {
+  app.battle.fighters.forEach(f => { f.hp = f.maxHp; f.state = "Idle"; });
+  app.battle.trainingComboDmg = 0;
+  app.battle.localCombo = 0;
+  document.getElementById("training-log").textContent = "체력 & 콤보 초기화 완료!";
+});
+document.getElementById("btn-train-exit").addEventListener("click", () => switchScreen("select"));
+
+document.getElementById("btn-replay-download").addEventListener("click", () => {
+  if (app.recorder?.download()) {
+    document.getElementById("replay-status").textContent = "다운로드 시작됨 ✓";
+  }
+});
+document.getElementById("btn-replay-share").addEventListener("click", async () => {
+  const statusEl = document.getElementById("replay-status");
+  if (!app.recorder) return;
+  const r = await app.recorder.share("MOTION FIGHTER 2 경기 리플레이 영상! https://kiuza1004.github.io/motion_fighter2/");
+  if (r.shared) statusEl.textContent = "공유 완료 ✓";
+  else if (r.reason === "downloaded_fallback") statusEl.textContent = "파일 저장됨 (메신저로 전송하세요 ✓)";
+});
+
 document.getElementById("btn-hud-calibrate").addEventListener("click", () => {
   app.sound.unlock();
   app.vision.calibratePoseCenter();
@@ -969,6 +1187,10 @@ document.getElementById("btn-pause-select").addEventListener("click", () => {
   else switchScreen("select");
 });
 document.getElementById("btn-pause-test").addEventListener("click", () => switchScreen("test"));
+document.getElementById("btn-pause-guide").addEventListener("click", () => {
+  app.prevScreenBeforeGuide = "game";
+  switchScreen("guide");
+});
 document.getElementById("btn-pause-title").addEventListener("click", () => switchScreen("title"));
 
 document.getElementById("btn-rematch").addEventListener("click", () => {
@@ -1125,6 +1347,7 @@ function mainLoop(nowMs) {
       perfState.lastReportMs = nowMs;
 
       app.battle.reportFps(fps);
+      if (app.recorder?.recording) updateRecordButtonUI();
 
       if (app.showPerfHud && perfState.el) {
         const vp = app.vision.getPerfStats();
@@ -1146,6 +1369,7 @@ app.battle = new BattleEngine(
   (res) => showResultModal(res),
   (hudData) => renderBattleHUD(hudData)
 );
+app.recorder = new MatchRecorder(document.getElementById("game-canvas"), app.sound);
 
 // Initialize
 buildSelectUI();

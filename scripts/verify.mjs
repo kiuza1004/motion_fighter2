@@ -10,6 +10,8 @@ import { CAPTURE_PRESETS } from "../js/vision/visionManager.js";
 import { PoseVisionProcessor } from "../js/vision/poseVision.js";
 import { MOTION_ICONS, getMotionIconSvg } from "../js/ui/motionIcons.js";
 import { MotionDemoPlayer, DEMO_ORDER } from "../js/ui/motionDemoPlayer.js";
+import { MatchRecorder } from "../js/media/matchRecorder.js";
+import { NetworkManager } from "../js/net/networkManager.js";
 
 const root = process.cwd();
 
@@ -363,5 +365,76 @@ for (let i = 0; i < 600; i++) engine.update(1 / 60, i / 60);
 const elapsedMs = performance.now() - t0;
 assert(elapsedMs < 250, `4P 600-frame simulation too slow: ${elapsedMs.toFixed(1)}ms`);
 console.log(`   OK (Web Worker AI, 6-pt FaceDetector, Offscreen Sprite Cache, DRS verified; 4P 600-frame sim = ${elapsedMs.toFixed(1)}ms)`);
+
+console.log("8) Verifying v4.0.0 Features (Recording, Dynamic Zoom, Speed, Training, Spectator, Manual)...");
+// 8a. MatchRecorder API
+const rec = new MatchRecorder(null, mockSound);
+assert.strictEqual(typeof rec.start, "function");
+assert.strictEqual(typeof rec.stop, "function");
+assert.strictEqual(typeof rec.share, "function");
+
+// 8b. Dynamic Close-Up Camera & Fast Combat Speed
+assert(getCharacterById("karate").moves.jab.dur <= 0.22, "Combat speed should be snappy (jab <= 0.22s)");
+engine.startMatch({
+  matchMode: "1v1",
+  stageId: "dojo",
+  netRole: "offline",
+  localSlot: 0,
+  roster: [
+    { slotIndex: 0, charId: "karate", label: "P1", isCpu: false, team: null },
+    { slotIndex: 1, charId: "boxing", label: "CPU", isCpu: true, team: null }
+  ]
+});
+engine.phase = "fight";
+// Move fighters close and attack -> camZoom must zoom in above 1.10!
+engine.fighters[0].x = 430;
+engine.fighters[1].x = 520;
+engine.handleFighterAction(0, "jab");
+for (let i = 0; i < 40; i++) engine.update(1 / 60, i / 60);
+assert(engine.camZoom > 1.10, `Dynamic camera should zoom in during close combat, got camZoom=${engine.camZoom}`);
+
+// 8c. Solo Training Mode (No KO + auto-super refill!)
+engine.startMatch({
+  matchMode: "training",
+  isTraining: true,
+  stageId: "dojo",
+  netRole: "offline",
+  localSlot: 0,
+  roster: [
+    { slotIndex: 0, charId: "tiger", label: "P1", isCpu: false, team: null },
+    { slotIndex: 1, charId: "karate", label: "연습 상대", isCpu: true, team: null }
+  ]
+});
+assert.strictEqual(engine.isTraining, true);
+assert.strictEqual(engine.phase, "fight");
+engine.fighters[1].hp = 5;
+engine.fighters[0].x = 420;
+engine.fighters[1].x = 500;
+engine.handleFighterAction(0, "kick");
+for (let i = 0; i < 30; i++) engine.update(1 / 60, i / 60);
+assert(engine.fighters[1].hp >= 1, "Training dummy must never KO");
+assert(engine.fighters[0].superGauge > 20, "Training auto-super must refill gauge");
+
+// 8d. Spectator Mode mid-match live join in NetworkManager
+const hostNet = new NetworkManager();
+hostNet.role = "host";
+hostNet.lobby = {
+  matchMode: "1v1",
+  stageId: "dojo",
+  slots: [{ slotIndex: 0, peerId: "host", name: "방장", charId: "karate", team: "red", isHost: true, isCpu: false }],
+  spectators: []
+};
+hostNet.activeMatchConfig = { matchMode: "1v1", stageId: "dojo", roster: [] };
+const specReplies = [];
+hostNet._handleHostMessage("spec-1", { t: "join", name: "관전자A", spectate: true }, (r) => specReplies.push(r));
+assert.strictEqual(hostNet.lobby.spectators.length, 1, "Spectator must be tracked separately from fighter slots");
+assert.strictEqual(hostNet.lobby.slots.length, 1, "Spectator must not occupy a fighter slot");
+assert(specReplies.some(r => r.t === "startMatch"), "Mid-match spectator must immediately receive active match config");
+
+// 8e. 5-tab Manual screen present in HTML
+for (const tab of ["basic", "chars", "motion", "multi", "record"]) {
+  assert(html.includes(`data-gpanel="${tab}"`), `Manual panel missing: ${tab}`);
+}
+console.log("   OK (Recorder, Close-Up Zoom, Speed, Training, Spectator, 5-Tab Manual all verified!)");
 
 console.log("ALL VERIFICATION CHECKS PASSED!");

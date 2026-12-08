@@ -31,8 +31,10 @@ export class NetworkManager {
     this.lobby = {
       matchMode: "1v1", // 1v1 | ffa | 2v2
       stageId: "dojo",
-      slots: []
+      slots: [],
+      spectators: []
     };
+    this.activeMatchConfig = null;
 
     this.onStatus = null;
     this.onLobbyUpdate = null;
@@ -61,6 +63,8 @@ export class NetworkManager {
     this.roomCode = "";
     this.localSlot = 0;
     this.lobby.slots = [];
+    this.lobby.spectators = [];
+    this.activeMatchConfig = null;
   }
 
   maxPlayersForMode(mode) {
@@ -88,8 +92,10 @@ export class NetworkManager {
           isHost: true,
           isCpu: false
         }
-      ]
+      ],
+      spectators: []
     };
+    this.activeMatchConfig = null;
 
     if (transport === "local") {
       this.localPeerId = "host";
@@ -161,8 +167,8 @@ export class NetworkManager {
     });
   }
 
-  /* ==================== JOIN ROOM (GUEST) ==================== */
-  async joinRoom({ transport = "webrtc", roomCode, charId = "karate", playerName = "도전자" }) {
+  /* ==================== JOIN ROOM (GUEST OR SPECTATOR) ==================== */
+  async joinRoom({ transport = "webrtc", roomCode, charId = "karate", playerName = "도전자", spectate = false }) {
     this.disconnect();
     const cleanCode = (roomCode || "").trim().toUpperCase();
     if (cleanCode.length < 4) {
@@ -171,14 +177,15 @@ export class NetworkManager {
     }
 
     this.transport = transport;
-    this.role = "client";
+    this.role = spectate ? "spectator" : "client";
+    this.localSlot = spectate ? -1 : 0;
     this.roomCode = cleanCode;
 
     if (transport === "local") {
       this.localPeerId = "local-" + Math.random().toString(36).slice(2, 8);
       this._initBroadcastChannel();
-      this._sendToHost({ t: "join", peerId: this.localPeerId, name: playerName, charId });
-      this._setStatus(`로컬 방 [${cleanCode}] 접속 요청 전송...`);
+      this._sendToHost({ t: "join", peerId: this.localPeerId, name: playerName, charId, spectate });
+      this._setStatus(`로컬 방 [${cleanCode}] ${spectate ? "관전" : "참가"} 요청 전송...`);
       return true;
     }
 
@@ -187,7 +194,7 @@ export class NetworkManager {
       return false;
     }
 
-    this._setStatus(`WebRTC 방 [${cleanCode}] 연결 중...`);
+    this._setStatus(`WebRTC 방 [${cleanCode}] ${spectate ? "관전" : ""} 연결 중...`);
     return new Promise((resolve) => {
       const peer = new window.Peer({
         debug: 1,
@@ -212,8 +219,12 @@ export class NetworkManager {
 
         conn.on("open", () => {
           clearTimeout(timeout);
-          this._setStatus(`방 [${cleanCode}] 연결 성공! 방장이 시작할 때까지 대기하세요.`);
-          conn.send({ t: "join", peerId: id, name: playerName, charId });
+          this._setStatus(
+            spectate
+              ? `방 [${cleanCode}] 👁️ 관전 연결 성공! 대전이 시작되면 실시간 중계가 표시됩니다.`
+              : `방 [${cleanCode}] 연결 성공! 방장이 시작할 때까지 대기하세요.`
+          );
+          conn.send({ t: "join", peerId: id, name: playerName, charId, spectate });
           resolve(true);
         });
 
@@ -253,7 +264,7 @@ export class NetworkManager {
         this._handleHostMessage(msg._from, msg, (reply) => {
           this.bc?.postMessage({ ...reply, _from: this.localPeerId, _to: msg._from });
         });
-      } else if (this.role === "client") {
+      } else if (this.role === "client" || this.role === "spectator") {
         if (msg._to && msg._to !== this.localPeerId) return;
         this._handleClientMessage(msg);
       }
@@ -265,6 +276,22 @@ export class NetworkManager {
     if (!msg) return;
 
     if (msg.t === "join") {
+      // Spectator join: never occupies fighter slots & supports live mid-match spectating!
+      if (msg.spectate) {
+        if (!this.lobby.spectators.some(s => s.peerId === fromPeerId)) {
+          this.lobby.spectators.push({
+            peerId: fromPeerId,
+            name: msg.name || `관전자 ${this.lobby.spectators.length + 1}`
+          });
+        }
+        replyFn({ t: "joined", slotIndex: -1, spectate: true });
+        this._broadcastLobby();
+        if (this.activeMatchConfig) {
+          replyFn({ t: "startMatch", config: this.activeMatchConfig });
+        }
+        return;
+      }
+
       const maxP = this.maxPlayersForMode(this.lobby.matchMode);
       // Remove any CPU slot if room needs space for a real player
       if (this.lobby.slots.length >= maxP) {
@@ -313,21 +340,32 @@ export class NetworkManager {
   }
 
   _removeGuestByPeerId(peerId) {
+    let changed = false;
     const idx = this.lobby.slots.findIndex(s => s.peerId === peerId);
     if (idx >= 0) {
       this.lobby.slots.splice(idx, 1);
-      this._broadcastLobby();
+      changed = true;
     }
+    const sIdx = this.lobby.spectators.findIndex(s => s.peerId === peerId);
+    if (sIdx >= 0) {
+      this.lobby.spectators.splice(sIdx, 1);
+      changed = true;
+    }
+    if (changed) this._broadcastLobby();
   }
 
-  /* ==================== CLIENT MESSAGE HANDLER ==================== */
+  /* ==================== CLIENT / SPECTATOR MESSAGE HANDLER ==================== */
   _handleClientMessage(msg) {
     if (!msg) return;
     if (msg.t === "error") {
       this._setStatus(msg.msg, true);
     } else if (msg.t === "joined") {
       this.localSlot = msg.slotIndex;
-      this._setStatus(`방 [${this.roomCode}] 입장 완료 (슬롯 P${msg.slotIndex + 1})`);
+      this._setStatus(
+        msg.spectate
+          ? `방 [${this.roomCode}] 👁️ 관전자로 입장 완료!`
+          : `방 [${this.roomCode}] 입장 완료 (슬롯 P${msg.slotIndex + 1})`
+      );
     } else if (msg.t === "lobby") {
       this.lobby = msg.lobby;
       this.onLobbyUpdate?.(this.getLobbyView());
@@ -349,7 +387,8 @@ export class NetworkManager {
       localSlot: this.localSlot,
       matchMode: this.lobby.matchMode,
       stageId: this.lobby.stageId,
-      slots: this.lobby.slots.map(s => ({ ...s }))
+      slots: this.lobby.slots.map(s => ({ ...s })),
+      spectators: (this.lobby.spectators || []).map(s => ({ ...s }))
     };
   }
 
@@ -429,6 +468,7 @@ export class NetworkManager {
       }))
     };
 
+    this.activeMatchConfig = config;
     this._broadcastAll({ t: "startMatch", config });
     return config;
   }
@@ -440,6 +480,7 @@ export class NetworkManager {
 
   hostReturnToLobby() {
     if (this.role !== "host") return;
+    this.activeMatchConfig = null;
     this._broadcastAll({ t: "returnLobby" });
   }
 

@@ -5,9 +5,9 @@
  * - 6종 캐릭터별 고유 프레임 데이터, 리치, 투사체(부메랑/파이어볼/포효파/선풍각), 낙뢰 오프셋 반영
  */
 
-import { getCharacterById } from "../config/characters.js?v=3.0.0";
-import { drawStage } from "../render/stageRenderer.js?v=3.0.0";
-import { drawFighterCharacter, drawProjectile } from "../render/fighterRenderer.js?v=3.0.0";
+import { getCharacterById } from "../config/characters.js?v=4.0.0";
+import { drawStage } from "../render/stageRenderer.js?v=4.0.0";
+import { drawFighterCharacter, drawProjectile } from "../render/fighterRenderer.js?v=4.0.0";
 
 export const FLOOR_Y = 468;
 export const ARENA_H = 540;
@@ -29,10 +29,29 @@ export class BattleEngine {
     this._bindCanvasResize();
 
     this.arenaW = 960;
-    this.matchMode = "1v1"; // 1v1 | ffa | 2v2
+    this.matchMode = "1v1"; // 1v1 | ffa | 2v2 | training
     this.stageId = "dojo";
-    this.netRole = "offline"; // offline | host | client
+    this.netRole = "offline"; // offline | host | client | spectator
     this.localSlot = 0;
+
+    // Fast arcade combat speed multiplier (1.0 | 1.25 | 1.5)
+    this.gameSpeed = 1.25;
+
+    // Dynamic Close-Up Camera (wide at standoff -> zooms in smoothly during close combat!)
+    this.dynamicCamEnabled = true;
+    this.camX = 480;
+    this.camY = ARENA_H * 0.5;
+    this.camZoom = 1.0;
+    this.combatFocusTimer = 0;
+    this.combatFocusX = 480;
+
+    // Training / Solo Practice Mode settings
+    this.isTraining = false;
+    this.trainingDummyMode = "stand"; // stand | guard | attack
+    this.trainingAutoSuper = true;
+    this.trainingHealTimer = 0;
+    this.trainingLastMove = "";
+    this.trainingComboDmg = 0;
 
     this.paused = false;
     this.running = false;
@@ -120,6 +139,7 @@ export class BattleEngine {
 
   startMatch(config) {
     this.matchMode = config.matchMode || "1v1";
+    this.isTraining = this.matchMode === "training" || !!config.isTraining;
     this.stageId = config.stageId || "dojo";
     this.netRole = config.netRole || "offline";
     this.localSlot = config.localSlot ?? 0;
@@ -130,6 +150,14 @@ export class BattleEngine {
     ];
 
     this.arenaW = roster.length > 2 ? 1120 : 960;
+    this.camX = this.arenaW * 0.5;
+    this.camY = ARENA_H * 0.5;
+    this.camZoom = 1.0;
+    this.combatFocusTimer = 0;
+    this.combatFocusX = this.arenaW * 0.5;
+    this.trainingHealTimer = 0;
+    this.trainingLastMove = "";
+    this.trainingComboDmg = 0;
     const spawnPositions = this._computeSpawns(roster.length);
 
     // Detect duplicate character IDs to toggle altPalette automatically
@@ -183,9 +211,9 @@ export class BattleEngine {
     this.floatingTexts = [];
     this.afterimages = [];
     this.netEventQueue = [];
-    this.roundTimer = this.matchMode === "1v1" ? 99 : 120;
-    this.phase = "intro";
-    this.phaseTimer = 1.45;
+    this.roundTimer = this.isTraining ? 999 : (this.matchMode === "1v1" ? 99 : 120);
+    this.phase = this.isTraining ? "fight" : "intro";
+    this.phaseTimer = this.isTraining ? 0 : 0.92;
     this.hitstop = 0;
     this.shakeTime = 0;
     this.superFlashTimer = 0;
@@ -228,8 +256,7 @@ export class BattleEngine {
   }
 
   handleLocalAction(action) {
-    if (this.netRole === "client") {
-      // Client does not simulate authoritatively; main.js forwards to networkManager
+    if (this.netRole === "client" || this.netRole === "spectator") {
       return;
     }
     this.handleFighterAction(this.localSlot, action);
@@ -257,9 +284,11 @@ export class BattleEngine {
         }
         return;
       }
-      f.superGauge = 0;
+      f.superGauge = this.isTraining && this.trainingAutoSuper ? 100 : 0;
       this._startAttack(f, "super");
-      this.superFlashTimer = 0.45;
+      this.superFlashTimer = 0.36;
+      this.combatFocusTimer = 0.95;
+      this.combatFocusX = f.x + f.facing * 90;
       this._emitSfx(charDef.moves.super.sfx || "super");
       this._emitText(f.x, f.y - 178, `${charDef.moves.super.name}!!`, "#ffd32a", 30);
       return;
@@ -453,21 +482,25 @@ export class BattleEngine {
   update(rawDt, timeSec) {
     if (!this.running || this.paused) return;
 
-    // Client only updates local visual effects while waiting for authoritative host snapshots
-    if (this.netRole === "client") {
+    // Client & Spectator interpolate snapshots & update camera + visual effects smoothly at 60fps
+    if (this.netRole === "client" || this.netRole === "spectator") {
+      this._updateDynamicCamera(rawDt);
       this._updateVisualEffects(rawDt);
       return;
     }
 
+    const scaledDt = rawDt * (this.gameSpeed || 1.25);
+
     if (this.hitstop > 0) {
       this.hitstop -= rawDt;
+      this._updateDynamicCamera(rawDt);
       this._updateVisualEffects(rawDt);
       return;
     }
-    let dt = rawDt;
+    let dt = scaledDt;
     if (this.slowMoTimer > 0) {
       this.slowMoTimer -= rawDt;
-      dt = rawDt * 0.32;
+      dt = scaledDt * 0.34;
     }
 
     if (this.phase === "intro") {
@@ -503,16 +536,36 @@ export class BattleEngine {
       localF.guardInput = this.isLocalGuardingInput();
     }
 
-    // Round timer
-    this.roundTimer = Math.max(0, this.roundTimer - dt);
-    if (this.roundTimer <= 0) {
-      this._enterKO(true);
-      return;
+    // Round timer (infinite in Training Mode!)
+    if (!this.isTraining) {
+      this.roundTimer = Math.max(0, this.roundTimer - rawDt);
+      if (this.roundTimer <= 0) {
+        this._enterKO(true);
+        return;
+      }
+    } else {
+      // Training Mode auto-refill super & auto-heal dummy/player after brief pause
+      const p0 = this.fighters[0];
+      const p1 = this.fighters[1];
+      if (p0 && this.trainingAutoSuper && p0.superGauge < 100) {
+        p0.superGauge = Math.min(100, p0.superGauge + dt * 55);
+      }
+      if (this.trainingHealTimer > 0) {
+        this.trainingHealTimer -= rawDt;
+        if (this.trainingHealTimer <= 0) {
+          if (p0) p0.hp = p0.maxHp;
+          if (p1) { p1.hp = p1.maxHp; p1.state = "Idle"; }
+          this.trainingComboDmg = 0;
+        }
+      }
     }
 
     if (this.localComboTimer > 0) {
-      this.localComboTimer -= dt;
-      if (this.localComboTimer <= 0) this.localCombo = 0;
+      this.localComboTimer -= rawDt;
+      if (this.localComboTimer <= 0) {
+        this.localCombo = 0;
+        this.trainingComboDmg = 0;
+      }
     }
 
     // Per-fighter auto-face nearest alive enemy, Guard state, AI, and physics
@@ -566,9 +619,80 @@ export class BattleEngine {
     }
 
     this._updateProjectiles(dt, timeSec);
+    this._updateDynamicCamera(rawDt);
     this._updateVisualEffects(dt);
-    this._checkWinCondition();
+    if (!this.isTraining) {
+      this._checkWinCondition();
+    }
     this._notifyHud();
+  }
+
+  _updateDynamicCamera(dt) {
+    if (!this.dynamicCamEnabled) {
+      this.camZoom += (1.0 - this.camZoom) * Math.min(1, dt * 8);
+      this.camX += (this.arenaW * 0.5 - this.camX) * Math.min(1, dt * 8);
+      this.camY += (ARENA_H * 0.5 - this.camY) * Math.min(1, dt * 8);
+      return;
+    }
+
+    if (this.combatFocusTimer > 0) this.combatFocusTimer -= dt;
+
+    const alive = this.fighters.filter(f => f.state !== "KO");
+    if (alive.length < 2) {
+      this.camZoom += (1.05 - this.camZoom) * Math.min(1, dt * 5);
+      return;
+    }
+
+    let minX = Infinity, maxX = -Infinity;
+    let activeCombat = this.combatFocusTimer > 0;
+    let focusX = this.combatFocusX;
+    let superActive = false;
+
+    for (const f of alive) {
+      if (f.x < minX) minX = f.x;
+      if (f.x > maxX) maxX = f.x;
+      if (f.state === "Attack" || f.state === "Hitstun") {
+        activeCombat = true;
+        if (f.moveType === "super") {
+          superActive = true;
+          focusX = f.x + f.facing * 80;
+        }
+      }
+    }
+
+    const span = maxX - minX;
+    const midX = (minX + maxX) * 0.5;
+
+    // Standoff (far apart, no active melee) -> Wide full arena (1.0x)
+    // Close combat / Attack / Hit -> Smooth cinematic close-up (1.18x ~ 1.35x)!
+    let targetZoom = 1.0;
+    let targetX = this.arenaW * 0.5;
+    let targetY = ARENA_H * 0.5;
+
+    if (superActive) {
+      targetZoom = 1.34;
+      targetX = focusX;
+      targetY = FLOOR_Y - 130;
+    } else if (span < 340 && activeCombat) {
+      targetZoom = Math.min(1.30, 1.15 + (340 - span) / 1400);
+      targetX = midX;
+      targetY = FLOOR_Y - 120;
+    } else if (span < 250) {
+      targetZoom = 1.16;
+      targetX = midX;
+      targetY = FLOOR_Y - 135;
+    }
+
+    // Clamp camera target cleanly so we NEVER reveal empty space outside the arena!
+    const halfViewW = (this.arenaW * 0.5) / targetZoom;
+    const halfViewH = (ARENA_H * 0.5) / targetZoom;
+    targetX = Math.max(halfViewW, Math.min(this.arenaW - halfViewW, targetX));
+    targetY = Math.max(halfViewH, Math.min(ARENA_H - halfViewH, targetY));
+
+    const speed = Math.min(1, dt * (superActive ? 9 : 6.2));
+    this.camZoom += (targetZoom - this.camZoom) * speed;
+    this.camX += (targetX - this.camX) * speed;
+    this.camY += (targetY - this.camY) * speed;
   }
 
   _findNearestEnemy(f) {
@@ -658,6 +782,43 @@ export class BattleEngine {
 
   _updateCpuAI(cpu, target, dt, timeSec) {
     if (!target) return;
+
+    // Training Mode Dummy Behavior Overrides!
+    if (this.isTraining) {
+      if (cpu.state === "Hitstun" || cpu.state === "Attack") return;
+      if (this.trainingDummyMode === "stand") {
+        cpu.state = "Idle";
+        cpu.telegraphTimer = 0;
+        return;
+      }
+      if (this.trainingDummyMode === "guard") {
+        cpu.state = "Guard";
+        cpu.telegraphTimer = 0;
+        return;
+      }
+      // trainingDummyMode === "attack": steady rhythmic telegraphed attacks to practice Just Guard / Perfect Dodge!
+      if (cpu.telegraphTimer > 0) {
+        cpu.telegraphTimer -= dt;
+        if (cpu.telegraphTimer <= 0 && cpu.queuedCpuMove) {
+          const mv = cpu.queuedCpuMove;
+          cpu.queuedCpuMove = null;
+          this._startAttack(cpu, mv);
+          cpu.aiCooldown = 1.15;
+        }
+        return;
+      }
+      const dx = target.x - cpu.x;
+      const dist = Math.abs(dx);
+      if (dist > 165) cpu.x += (dx >= 0 ? 1 : -1) * 185 * dt;
+      cpu.aiCooldown -= dt;
+      if (cpu.aiCooldown <= 0) {
+        cpu.queuedCpuMove = dist > 200 ? "hadoken" : (Math.random() < 0.5 ? "jab" : "kick");
+        cpu.telegraphTimer = 0.42;
+        this._emitSfx("telegraph");
+      }
+      return;
+    }
+
     if (cpu.state === "Hitstun" || cpu.state === "Attack" || cpu.state === "Dodge" || cpu.state === "KO") {
       cpu.telegraphTimer = 0;
       cpu.queuedCpuMove = null;
@@ -670,7 +831,7 @@ export class BattleEngine {
         const mv = cpu.queuedCpuMove;
         cpu.queuedCpuMove = null;
         this._startAttack(cpu, mv);
-        cpu.aiCooldown = 0.85 + Math.random() * 0.7;
+        cpu.aiCooldown = 0.55 + Math.random() * 0.45;
       }
       return;
     }
@@ -734,7 +895,7 @@ export class BattleEngine {
 
       if (chosen) {
         cpu.queuedCpuMove = chosen;
-        cpu.telegraphTimer = 0.45;
+        cpu.telegraphTimer = 0.36;
         this._emitSfx("telegraph");
       }
     }
@@ -894,17 +1055,31 @@ export class BattleEngine {
     // Clean Hit
     const isCounter = defender.telegraphTimer > 0;
     const finalDmg = isCounter ? Math.round(rawDmg * 1.2) : rawDmg;
-    defender.hp = Math.max(0, defender.hp - finalDmg);
+    defender.hp = this.isTraining ? Math.max(1, defender.hp - finalDmg) : Math.max(0, defender.hp - finalDmg);
     defender.state = "Hitstun";
     defender.moveType = null;
     defender.telegraphTimer = 0;
     defender.queuedCpuMove = null;
-    defender.stateDuration = isHeavy ? 0.36 : 0.24;
+    defender.stateDuration = isHeavy ? 0.24 : 0.16;
     defender.stateTimer = defender.stateDuration;
     defender.vx = attacker.facing * (knockback * 3.6);
 
+    // Trigger dynamic close-up camera focus on hit!
+    this.combatFocusTimer = isHeavy ? 0.72 : 0.48;
+    this.combatFocusX = hitX;
+
     attacker.superGauge = Math.min(100, attacker.superGauge + superGain);
     defender.superGauge = Math.min(100, defender.superGauge + 8);
+
+    if (this.isTraining) {
+      this.trainingHealTimer = 2.0;
+      if (attacker.isLocalPlayer) {
+        const cDef = getCharacterById(attacker.charId);
+        const mvName = attacker.moveType ? (cDef.moves[attacker.moveType]?.name || "") : "투사체";
+        this.trainingLastMove = `${mvName} (-${finalDmg})`;
+        this.trainingComboDmg += finalDmg;
+      }
+    }
 
     if (attacker.isLocalPlayer) {
       this.localCombo++;
@@ -914,7 +1089,7 @@ export class BattleEngine {
       this.localCombo = 0;
     }
 
-    this.hitstop = isHeavy ? 0.085 : 0.045;
+    this.hitstop = isHeavy ? 0.045 : 0.025;
     const shakeI = isHeavy ? 14 : 7;
     const shakeD = isHeavy ? 0.24 : 0.12;
     this.triggerShake(shakeI, shakeD);
@@ -1031,9 +1206,15 @@ export class BattleEngine {
   _notifyHud() {
     this.onHudUpdate?.({
       matchMode: this.matchMode,
+      isTraining: this.isTraining,
       roundTimer: this.roundTimer,
       fighters: this.fighters,
-      localFighter: this.getLocalFighter()
+      localFighter: this.getLocalFighter(),
+      trainingInfo: this.isTraining ? {
+        lastMove: this.trainingLastMove,
+        comboDmg: this.trainingComboDmg,
+        comboHits: this.localCombo
+      } : null
     });
   }
 
@@ -1068,6 +1249,12 @@ export class BattleEngine {
     ctx.beginPath();
     ctx.rect(0, 0, this.arenaW, ARENA_H);
     ctx.clip();
+
+    // Apply Dynamic Close-Up Camera Transform inside stage clip!
+    ctx.save();
+    ctx.translate(this.arenaW * 0.5, ARENA_H * 0.5);
+    ctx.scale(this.camZoom, this.camZoom);
+    ctx.translate(-this.camX, -this.camY);
 
     drawStage(ctx, this.stageId, this.arenaW, ARENA_H, FLOOR_Y, timeSec);
 
@@ -1115,11 +1302,28 @@ export class BattleEngine {
       ctx.restore();
     }
 
-    // Combo Counter
+    // Floating Texts (inside world camera space)
+    for (const ft of this.floatingTexts) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, (ft.life / ft.maxLife) * 1.4);
+      ctx.font = `italic 900 ${ft.size}px sans-serif`;
+      ctx.textAlign = "center";
+      ctx.strokeStyle = "#000";
+      ctx.lineWidth = Math.max(4, ft.size * 0.16);
+      ctx.strokeText(ft.text, ft.x, ft.y);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    }
+
+    // Close dynamic camera transform so screen-space overlays (Combo/Intro) stay crisp!
+    ctx.restore();
+
+    // Combo Counter (screen-space)
     if (this.localCombo >= 2) {
       ctx.save();
       const pop = 1 + Math.min(0.25, this.localCombo * 0.04);
-      ctx.translate(100, 128);
+      ctx.translate(92, 118);
       ctx.scale(pop, pop);
       ctx.font = "italic 900 36px sans-serif";
       ctx.textAlign = "left";
@@ -1132,7 +1336,7 @@ export class BattleEngine {
       ctx.restore();
     }
 
-    // Intro Banner
+    // Intro Banner (screen-space)
     if (this.phase === "intro") {
       ctx.save();
       ctx.font = "italic 900 58px sans-serif";
@@ -1140,24 +1344,10 @@ export class BattleEngine {
       ctx.strokeStyle = "#000";
       ctx.lineWidth = 8;
       const modeTitle = this.matchMode === "2v2" ? "2 vs 2 TEAM" : this.matchMode === "ffa" ? "FREE FOR ALL" : "ROUND 1";
-      const txt = this.phaseTimer > 0.55 ? modeTitle : "READY...";
+      const txt = this.phaseTimer > 0.36 ? modeTitle : "READY...";
       ctx.strokeText(txt, this.arenaW / 2, ARENA_H * 0.42);
       ctx.fillStyle = "#ffffff";
       ctx.fillText(txt, this.arenaW / 2, ARENA_H * 0.42);
-      ctx.restore();
-    }
-
-    // Floating Texts
-    for (const ft of this.floatingTexts) {
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, (ft.life / ft.maxLife) * 1.4);
-      ctx.font = `italic 900 ${ft.size}px sans-serif`;
-      ctx.textAlign = "center";
-      ctx.strokeStyle = "#000";
-      ctx.lineWidth = Math.max(4, ft.size * 0.16);
-      ctx.strokeText(ft.text, ft.x, ft.y);
-      ctx.fillStyle = ft.color;
-      ctx.fillText(ft.text, ft.x, ft.y);
       ctx.restore();
     }
 

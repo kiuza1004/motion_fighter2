@@ -8,12 +8,22 @@ export class SoundEngine {
     this.ctx = null;
     this.muted = false;
     this._sharedNoise = null; // Pre-allocated 1s noise buffer (zero per-hit GC!)
+    this._masterGain = null;
+    this._recordDest = null;  // MediaStreamDestination for Match Video Recording!
   }
 
   unlock() {
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx) this.ctx = new AudioCtx();
+      if (AudioCtx) {
+        this.ctx = new AudioCtx();
+        this._masterGain = this.ctx.createGain();
+        this._masterGain.connect(this.ctx.destination);
+        if (typeof this.ctx.createMediaStreamDestination === "function") {
+          this._recordDest = this.ctx.createMediaStreamDestination();
+          this._masterGain.connect(this._recordDest);
+        }
+      }
     }
     if (this.ctx && this.ctx.state === "suspended") {
       this.ctx.resume().catch(() => {});
@@ -25,6 +35,11 @@ export class SoundEngine {
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
       this._sharedNoise = buf;
     }
+  }
+
+  getRecordAudioStream() {
+    this.unlock();
+    return this._recordDest ? this._recordDest.stream : null;
   }
 
   toggleMute() {
@@ -53,7 +68,7 @@ export class SoundEngine {
       gain.gain.setValueAtTime(vol, now + delay);
       gain.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this._masterGain || this.ctx.destination);
       osc.start(now + delay);
       osc.stop(now + delay + dur + 0.015);
     };
@@ -71,7 +86,7 @@ export class SoundEngine {
       gain.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
       src.connect(filter);
       filter.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this._masterGain || this.ctx.destination);
       src.start(now + delay, 0, Math.min(dur + 0.02, 0.98));
     };
 

@@ -14,12 +14,12 @@ export const CHARACTERS = [
     tagline: "균형 잡힌 정통 무도가 · 파동권과 진·파동포",
     stats: { power: 4, speed: 4, range: 4 },
     maxHp: 100,
-    moveSpeed: 155,
-    dodgeSpeed: 560,
-    dodgeDur: 0.34,
+    moveSpeed: 215,
+    dodgeSpeed: 690,
+    dodgeDur: 0.26,
     dodgeStyle: "step",
-    jumpVel: -655,
-    gravity: 1750,
+    jumpVel: -760,
+    gravity: 2350,
     palette: {
       primary: "#f4f6fc",
       secondary: "#cfd8ec",
@@ -44,27 +44,27 @@ export const CHARACTERS = [
       jab: {
         name: "정권 찌르기",
         shortLabel: "정권",
-        dmg: 7, range: 132, dur: 0.30, hitAt: 0.11, hitEnd: 0.20,
-        knock: 34, superGain: 9, heavy: false, lunge: 155, sfx: "whoosh"
+        dmg: 7, range: 136, dur: 0.21, hitAt: 0.07, hitEnd: 0.14,
+        knock: 34, superGain: 10, heavy: false, lunge: 220, sfx: "whoosh"
       },
       kick: {
         name: "돌려차기",
         shortLabel: "돌려차기",
-        dmg: 14, range: 162, dur: 0.48, hitAt: 0.18, hitEnd: 0.30,
-        knock: 72, superGain: 15, heavy: true, lunge: 210, sfx: "kickWhoosh"
+        dmg: 14, range: 168, dur: 0.34, hitAt: 0.12, hitEnd: 0.22,
+        knock: 74, superGain: 16, heavy: true, lunge: 290, sfx: "kickWhoosh"
       },
       hadoken: {
         name: "파동권",
         shortLabel: "파동권",
-        dmg: 11, range: 0, dur: 0.52, hitAt: 0.22, hitEnd: 0.26,
-        knock: 50, superGain: 10, heavy: false,
-        projectile: { kind: "energyOrb", speed: 510, radius: 26, color: "#00d2d3" },
+        dmg: 11, range: 0, dur: 0.36, hitAt: 0.14, hitEnd: 0.18,
+        knock: 50, superGain: 11, heavy: false,
+        projectile: { kind: "energyOrb", speed: 690, radius: 26, color: "#00d2d3" },
         sfx: "hadoken"
       },
       super: {
         name: "진·파동포",
         shortLabel: "진·파동포",
-        dmg: 34, range: 440, dur: 0.92, hitAt: 0.34, hitEnd: 0.74,
+        dmg: 34, range: 440, dur: 0.72, hitAt: 0.24, hitEnd: 0.58,
         knock: 140, superGain: 0, heavy: true, invincible: true,
         superKind: "beam", sfx: "super"
       }
@@ -80,12 +80,12 @@ export const CHARACTERS = [
     tagline: "초고속 연타와 폭발적 어퍼컷 · 근접 파괴자",
     stats: { power: 5, speed: 5, range: 2 },
     maxHp: 108,
-    moveSpeed: 170,
-    dodgeSpeed: 590,
-    dodgeDur: 0.30,
+    moveSpeed: 235,
+    dodgeSpeed: 730,
+    dodgeDur: 0.23,
     dodgeStyle: "weave",
-    jumpVel: -620,
-    gravity: 1780,
+    jumpVel: -725,
+    gravity: 2380,
     palette: {
       primary: "#d63031",
       secondary: "#2d3436",
@@ -110,28 +110,28 @@ export const CHARACTERS = [
       jab: {
         name: "원투 잽",
         shortLabel: "원투잽",
-        dmg: 8, range: 122, dur: 0.24, hitAt: 0.08, hitEnd: 0.17,
-        knock: 26, superGain: 10, heavy: false, lunge: 195, multiHit: 2, sfx: "punchFast"
+        dmg: 8, range: 126, dur: 0.18, hitAt: 0.05, hitEnd: 0.13,
+        knock: 26, superGain: 11, heavy: false, lunge: 265, multiHit: 2, sfx: "punchFast"
       },
       kick: {
         name: "드래곤 어퍼컷",
         shortLabel: "어퍼컷",
-        dmg: 17, range: 135, dur: 0.44, hitAt: 0.15, hitEnd: 0.27,
-        knock: 92, superGain: 16, heavy: true, lunge: 230, lift: true, sfx: "uppercut"
+        dmg: 17, range: 140, dur: 0.32, hitAt: 0.10, hitEnd: 0.20,
+        knock: 92, superGain: 17, heavy: true, lunge: 310, lift: true, sfx: "uppercut"
       },
       hadoken: {
         name: "뎀프시 러시 훅",
         shortLabel: "러시훅",
-        dmg: 13, range: 185, dur: 0.46, hitAt: 0.14, hitEnd: 0.32,
-        knock: 74, superGain: 13, heavy: true, lunge: 470,
-        projectile: { kind: "shockwave", speed: 460, radius: 22, color: "#ff7675", maxDist: 280 },
+        dmg: 13, range: 190, dur: 0.33, hitAt: 0.09, hitEnd: 0.23,
+        knock: 74, superGain: 14, heavy: true, lunge: 580,
+        projectile: { kind: "shockwave", speed: 640, radius: 22, color: "#ff7675", maxDist: 300 },
         sfx: "punchHeavy"
       },
       super: {
         name: "메테오 연타 러시",
         shortLabel: "메테오러시",
-        dmg: 38, range: 265, dur: 0.96, hitAt: 0.18, hitEnd: 0.80,
-        knock: 155, superGain: 0, heavy: true, invincible: true, lunge: 360,
+        dmg: 38, range: 270, dur: 0.74, hitAt: 0.14, hitEnd: 0.62,
+        knock: 155, superGain: 0, heavy: true, invincible: true, lunge: 440,
         superKind: "rushBarrage", sfx: "superRush"
       }
     }
@@ -146,12 +146,12 @@ export const CHARACTERS = [
     tagline: "화려한 공중 회전발차기와 최장 근접 리치",
     stats: { power: 4, speed: 5, range: 5 },
     maxHp: 95,
-    moveSpeed: 182,
-    dodgeSpeed: 620,
-    dodgeDur: 0.31,
+    moveSpeed: 250,
+    dodgeSpeed: 760,
+    dodgeDur: 0.24,
     dodgeStyle: "hopStep",
-    jumpVel: -710,
-    gravity: 1720,
+    jumpVel: -820,
+    gravity: 2320,
     palette: {
       primary: "#ffffff",
       secondary: "#1e272e",
@@ -176,28 +176,28 @@ export const CHARACTERS = [
       jab: {
         name: "앞차기",
         shortLabel: "앞차기",
-        dmg: 7, range: 150, dur: 0.28, hitAt: 0.10, hitEnd: 0.19,
-        knock: 42, superGain: 9, heavy: false, lunge: 175, sfx: "kickWhoosh"
+        dmg: 7, range: 154, dur: 0.20, hitAt: 0.06, hitEnd: 0.14,
+        knock: 42, superGain: 10, heavy: false, lunge: 245, sfx: "kickWhoosh"
       },
       kick: {
         name: "540° 뒤후려차기",
         shortLabel: "회전킥",
-        dmg: 15, range: 192, dur: 0.50, hitAt: 0.17, hitEnd: 0.34,
-        knock: 88, superGain: 16, heavy: true, lunge: 270, aerial: true, sfx: "spinKick"
+        dmg: 15, range: 196, dur: 0.35, hitAt: 0.11, hitEnd: 0.24,
+        knock: 88, superGain: 17, heavy: true, lunge: 360, aerial: true, sfx: "spinKick"
       },
       hadoken: {
         name: "나래차기 선풍",
         shortLabel: "선풍각",
-        dmg: 11, range: 0, dur: 0.48, hitAt: 0.19, hitEnd: 0.24,
-        knock: 56, superGain: 11, heavy: false,
-        projectile: { kind: "windCrescent", speed: 580, radius: 28, color: "#18dcff" },
+        dmg: 11, range: 0, dur: 0.34, hitAt: 0.12, hitEnd: 0.17,
+        knock: 56, superGain: 12, heavy: false,
+        projectile: { kind: "windCrescent", speed: 760, radius: 28, color: "#18dcff" },
         sfx: "windSlash"
       },
       super: {
         name: "720° 천지회오리",
         shortLabel: "천지회오리",
-        dmg: 35, range: 340, dur: 0.94, hitAt: 0.22, hitEnd: 0.78,
-        knock: 145, superGain: 0, heavy: true, invincible: true, lunge: 420,
+        dmg: 35, range: 350, dur: 0.72, hitAt: 0.16, hitEnd: 0.60,
+        knock: 145, superGain: 0, heavy: true, invincible: true, lunge: 520,
         superKind: "tornadoKick", sfx: "superWind"
       }
     }
@@ -212,12 +212,12 @@ export const CHARACTERS = [
     tagline: "낙뢰·파이어볼·순간이동·메테오 원거리 지배자",
     stats: { power: 5, speed: 3, range: 5 },
     maxHp: 90,
-    moveSpeed: 140,
-    dodgeSpeed: 760,
-    dodgeDur: 0.26,
+    moveSpeed: 195,
+    dodgeSpeed: 880,
+    dodgeDur: 0.20,
     dodgeStyle: "blink",
-    jumpVel: -610,
-    gravity: 1420,
+    jumpVel: -710,
+    gravity: 1880,
     palette: {
       primary: "#4834d4",
       secondary: "#30336b",
@@ -242,27 +242,27 @@ export const CHARACTERS = [
       jab: {
         name: "아케인 스파크",
         shortLabel: "스파크",
-        dmg: 7, range: 168, dur: 0.32, hitAt: 0.11, hitEnd: 0.22,
-        knock: 40, superGain: 10, heavy: false, lunge: 60, sfx: "magicSpark"
+        dmg: 7, range: 172, dur: 0.22, hitAt: 0.07, hitEnd: 0.15,
+        knock: 40, superGain: 11, heavy: false, lunge: 95, sfx: "magicSpark"
       },
       kick: {
         name: "썬더 스트라이크",
         shortLabel: "낙뢰",
-        dmg: 15, range: 265, dur: 0.54, hitAt: 0.21, hitEnd: 0.36,
-        knock: 76, superGain: 15, heavy: true, lunge: 0, strikeOffset: 185, sfx: "thunder"
+        dmg: 15, range: 265, dur: 0.38, hitAt: 0.13, hitEnd: 0.26,
+        knock: 76, superGain: 16, heavy: true, lunge: 0, strikeOffset: 185, sfx: "thunder"
       },
       hadoken: {
         name: "파이어볼",
         shortLabel: "파이어볼",
-        dmg: 13, range: 0, dur: 0.50, hitAt: 0.20, hitEnd: 0.25,
-        knock: 58, superGain: 11, heavy: false,
-        projectile: { kind: "fireball", speed: 540, radius: 30, color: "#ff6b2b" },
+        dmg: 13, range: 0, dur: 0.35, hitAt: 0.13, hitEnd: 0.18,
+        knock: 58, superGain: 12, heavy: false,
+        projectile: { kind: "fireball", speed: 720, radius: 30, color: "#ff6b2b" },
         sfx: "fireball"
       },
       super: {
         name: "메테오 스톰",
         shortLabel: "메테오",
-        dmg: 37, range: 480, dur: 1.0, hitAt: 0.30, hitEnd: 0.85,
+        dmg: 37, range: 480, dur: 0.76, hitAt: 0.22, hitEnd: 0.65,
         knock: 145, superGain: 0, heavy: true, invincible: true,
         superKind: "meteorStorm", sfx: "superMeteor"
       }
@@ -278,12 +278,12 @@ export const CHARACTERS = [
     tagline: "꼬리 지탱 양발 드롭킥 & 스프링 도약 야생 복서",
     stats: { power: 4, speed: 5, range: 4 },
     maxHp: 104,
-    moveSpeed: 175,
-    dodgeSpeed: 640,
-    dodgeDur: 0.34,
+    moveSpeed: 245,
+    dodgeSpeed: 780,
+    dodgeDur: 0.26,
     dodgeStyle: "springHop",
-    jumpVel: -785,
-    gravity: 1700,
+    jumpVel: -890,
+    gravity: 2280,
     palette: {
       primary: "#c47d3b",
       secondary: "#8c5120",
@@ -308,28 +308,28 @@ export const CHARACTERS = [
       jab: {
         name: "캥거루 연타 펀치",
         shortLabel: "연타펀치",
-        dmg: 7, range: 134, dur: 0.27, hitAt: 0.09, hitEnd: 0.19,
-        knock: 32, superGain: 10, heavy: false, lunge: 180, sfx: "punchFast"
+        dmg: 7, range: 138, dur: 0.19, hitAt: 0.06, hitEnd: 0.14,
+        knock: 32, superGain: 11, heavy: false, lunge: 250, sfx: "punchFast"
       },
       kick: {
         name: "꼬리 지탱 양발킥",
         shortLabel: "양발킥",
-        dmg: 16, range: 178, dur: 0.50, hitAt: 0.18, hitEnd: 0.33,
-        knock: 108, superGain: 16, heavy: true, lunge: 250, sfx: "tailKick"
+        dmg: 16, range: 184, dur: 0.35, hitAt: 0.12, hitEnd: 0.24,
+        knock: 108, superGain: 17, heavy: true, lunge: 340, sfx: "tailKick"
       },
       hadoken: {
         name: "아웃백 부메랑",
         shortLabel: "부메랑",
-        dmg: 11, range: 0, dur: 0.48, hitAt: 0.19, hitEnd: 0.24,
-        knock: 48, superGain: 11, heavy: false,
-        projectile: { kind: "boomerang", speed: 530, radius: 24, color: "#ffd32a", returnable: true },
+        dmg: 11, range: 0, dur: 0.34, hitAt: 0.12, hitEnd: 0.17,
+        knock: 48, superGain: 12, heavy: false,
+        projectile: { kind: "boomerang", speed: 710, radius: 24, color: "#ffd32a", returnable: true },
         sfx: "boomerang"
       },
       super: {
         name: "메가 스프링 스톰프",
         shortLabel: "메가스톰프",
-        dmg: 36, range: 350, dur: 0.96, hitAt: 0.36, hitEnd: 0.80,
-        knock: 160, superGain: 0, heavy: true, invincible: true, lunge: 390,
+        dmg: 36, range: 360, dur: 0.74, hitAt: 0.26, hitEnd: 0.62,
+        knock: 160, superGain: 0, heavy: true, invincible: true, lunge: 480,
         superKind: "megaStomp", sfx: "superStomp"
       }
     }
@@ -344,12 +344,12 @@ export const CHARACTERS = [
     tagline: "사족 저공 돌진 · 발톱 참격 · 백수의 포효",
     stats: { power: 5, speed: 5, range: 4 },
     maxHp: 106,
-    moveSpeed: 186,
-    dodgeSpeed: 660,
-    dodgeDur: 0.30,
+    moveSpeed: 260,
+    dodgeSpeed: 810,
+    dodgeDur: 0.22,
     dodgeStyle: "feralDash",
-    jumpVel: -700,
-    gravity: 1720,
+    jumpVel: -810,
+    gravity: 2300,
     palette: {
       primary: "#f39c12",
       secondary: "#1e1e1e",
@@ -374,28 +374,28 @@ export const CHARACTERS = [
       jab: {
         name: "맹수 발톱 할퀴기",
         shortLabel: "발톱베기",
-        dmg: 8, range: 142, dur: 0.27, hitAt: 0.09, hitEnd: 0.19,
-        knock: 38, superGain: 10, heavy: false, lunge: 215, sfx: "clawSlash"
+        dmg: 8, range: 146, dur: 0.19, hitAt: 0.06, hitEnd: 0.14,
+        knock: 38, superGain: 11, heavy: false, lunge: 295, sfx: "clawSlash"
       },
       kick: {
         name: "맹호 도약 덮치기",
         shortLabel: "도약덮치기",
-        dmg: 16, range: 190, dur: 0.48, hitAt: 0.16, hitEnd: 0.34,
-        knock: 92, superGain: 16, heavy: true, lunge: 360, pounce: true, sfx: "roarShort"
+        dmg: 16, range: 196, dur: 0.34, hitAt: 0.11, hitEnd: 0.24,
+        knock: 92, superGain: 17, heavy: true, lunge: 460, pounce: true, sfx: "roarShort"
       },
       hadoken: {
         name: "백수의 포효",
         shortLabel: "포효파",
-        dmg: 12, range: 0, dur: 0.50, hitAt: 0.18, hitEnd: 0.24,
-        knock: 66, superGain: 11, heavy: false,
-        projectile: { kind: "roarWave", speed: 560, radius: 34, color: "#ff9f1a" },
+        dmg: 12, range: 0, dur: 0.35, hitAt: 0.12, hitEnd: 0.17,
+        knock: 66, superGain: 12, heavy: false,
+        projectile: { kind: "roarWave", speed: 750, radius: 34, color: "#ff9f1a" },
         sfx: "roar"
       },
       super: {
         name: "혈풍 맹호난무",
         shortLabel: "맹호난무",
-        dmg: 38, range: 390, dur: 0.96, hitAt: 0.22, hitEnd: 0.82,
-        knock: 155, superGain: 0, heavy: true, invincible: true, lunge: 440,
+        dmg: 38, range: 400, dur: 0.74, hitAt: 0.16, hitEnd: 0.62,
+        knock: 155, superGain: 0, heavy: true, invincible: true, lunge: 540,
         superKind: "feralRampage", sfx: "superRoar"
       }
     }
