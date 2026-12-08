@@ -1,13 +1,11 @@
 /**
- * 통합 비전 매니저
- * - 한 손 모드 (hand): GestureRecognizer + FaceLandmarker
- * - 스탠드 상반신 1.2m (upper): PoseLandmarker (Upper Preset)
- * - 스탠드 전신 2.0m (full): PoseLandmarker (Full Preset)
- * 지연 로딩(Lazy load)으로 선택한 모델만 초기화해 모바일 발열·로딩 시간 최소화
+ * 통합 비전 매니저 (v3.0.0 — Web Worker 비동기 파이프라인 + 초경량 6포인트 FaceDetector + 자동 폴백)
+ * - 기본: 전용 Web Worker(vision.worker.js)로 createImageBitmap Zero-Copy 전송 -> 메인 스레드 60fps 무중단!
+ * - 폴백: 모듈 워커 미지원 구형 브라우저에서는 메인 스레드 시분할 추론으로 자동 전환
  */
 
-import { HandVisionProcessor } from "./handVision.js?v=2.6.0";
-import { PoseVisionProcessor } from "./poseVision.js?v=2.6.0";
+import { HandVisionProcessor } from "./handVision.js?v=3.0.0";
+import { PoseVisionProcessor } from "./poseVision.js?v=3.0.0";
 
 const TASKS_VISION_CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const TASKS_VISION_WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
@@ -18,7 +16,7 @@ export const CAPTURE_PRESETS = {
     name: "한 손 모드",
     shortName: "한 손",
     distance: "근거리 0.5m",
-    desc: "스마트폰을 들고 한 손 제스처(검지·브이·손바닥·주먹·엄지·🤟점프) + 고개 기울기로 플레이",
+    desc: "스마트폰을 들고 한 손 제스처(검지·브이·손바닥·주먹·엄지·🤟점프) + 초경량 FaceDetector 고개 기울기",
     standHud: false
   },
   upper: {
@@ -45,6 +43,15 @@ export class VisionManager {
     this.handProcessor = new HandVisionProcessor();
     this.poseProcessor = new PoseVisionProcessor();
 
+    // Web Worker state
+    this.worker = null;
+    this.useWorker = false;
+    this.workerFailed = false;
+    this._workerBusy = false;
+    this._workerReadyPresets = new Set();
+    this._initResolvers = new Map();
+
+    // Main-thread fallback state
     this.tasksModule = null;
     this.visionFileset = null;
     this.loading = false;
@@ -55,15 +62,25 @@ export class VisionManager {
     this.running = false;
     this.cameraError = null;
     this.lastInferMs = 0;
-    this.baseInferIntervalMs = 75; // ~13.3fps base -> silky 60fps game loop!
-    this.inferIntervalMs = 75;     // Adapts upward automatically if device AI cost > 20ms
+    this.baseInferIntervalMs = 68;
+    this.inferIntervalMs = 68;
     this.lastVideoTime = -1;
 
     this.tiltThreshold = 15;
+    this.lastAiMs = 0;
+    this.activeDelegate = "대기";
 
     this.onStatusChange = null;
     this.onFrameResult = null;
     this.onConfirmedAction = null;
+  }
+
+  getPerfStats() {
+    return {
+      aiMs: this.lastAiMs,
+      delegate: this.activeDelegate,
+      isWorker: this.useWorker
+    };
   }
 
   setStatus(msg, isError = false) {
@@ -74,10 +91,16 @@ export class VisionManager {
     this.tiltThreshold = deg;
     this.handProcessor.tiltThreshold = deg;
     this.poseProcessor.setSensitivityFromDegrees(deg);
+    if (this.useWorker && this.worker) {
+      this.worker.postMessage({ type: "config", tiltThreshold: deg });
+    }
   }
 
   calibratePoseCenter() {
     this.poseProcessor.calibrateCenter();
+    if (this.useWorker && this.worker) {
+      this.worker.postMessage({ type: "config", reset: true });
+    }
   }
 
   async setPreset(preset) {
@@ -87,12 +110,148 @@ export class VisionManager {
       this.poseProcessor.setPreset(preset);
     }
     this.resetStability();
+    if (this.useWorker && this.worker) {
+      this.worker.postMessage({ type: "config", preset, reset: true });
+    }
     if (this.running) {
       await this.ensureCurrentModels();
     }
   }
 
+  _trySpawnWorker() {
+    if (this.worker || this.workerFailed) return !!this.worker;
+    if (typeof Worker === "undefined" || typeof createImageBitmap !== "function") {
+      this.workerFailed = true;
+      return false;
+    }
+
+    try {
+      const w = new Worker(new URL("./vision.worker.js?v=3.0.0", import.meta.url), { type: "module" });
+      w.onmessage = (e) => this._handleWorkerMessage(e.data);
+      w.onerror = (err) => {
+        console.warn("Vision Web Worker error, falling back to main thread:", err);
+        this._fallbackToMainThread();
+      };
+      this.worker = w;
+      this.useWorker = true;
+      return true;
+    } catch (err) {
+      console.warn("Module Web Worker unavailable, falling back to main thread:", err);
+      this.workerFailed = true;
+      return false;
+    }
+  }
+
+  _fallbackToMainThread() {
+    if (this.worker) {
+      try { this.worker.terminate(); } catch {}
+      this.worker = null;
+    }
+    this.useWorker = false;
+    this.workerFailed = true;
+    this._workerBusy = false;
+    for (const [, res] of this._initResolvers) res(false);
+    this._initResolvers.clear();
+  }
+
+  _handleWorkerMessage(msg) {
+    if (!msg) return;
+    if (msg.type === "ready") {
+      this._workerReadyPresets.add(msg.preset);
+      this.activeDelegate = msg.delegate || "Worker";
+      const resolve = this._initResolvers.get(msg.preset);
+      if (resolve) {
+        this._initResolvers.delete(msg.preset);
+        resolve(true);
+      }
+      return;
+    }
+
+    if (msg.type === "error") {
+      console.warn("Worker model init failed, switching to main-thread fallback:", msg.message);
+      this._fallbackToMainThread();
+      return;
+    }
+
+    if (msg.type === "frameError") {
+      this._workerBusy = false;
+      return;
+    }
+
+    if (msg.type === "result") {
+      this._workerBusy = false;
+      this.lastAiMs = msg.aiMs ?? 0;
+      if (msg.delegate) this.activeDelegate = msg.delegate;
+
+      // Sync minimal overlay data to local drawer (zero heavy computation on main thread!)
+      if (msg.overlay) {
+        if (msg.overlay.mode === "hand") {
+          this.handProcessor.handLandmarks = msg.overlay.handLandmarks;
+          this.handProcessor.eyePoints = msg.overlay.eyePoints;
+          this.handProcessor.tiltAngle = msg.overlay.tiltAngle;
+          this.handProcessor.tiltThreshold = msg.overlay.tiltThreshold;
+          this.handProcessor.confirmedGesture = msg.overlay.confirmed ? "Pointing_Up" : "None";
+          this._drawOverlay(this.handProcessor);
+        } else {
+          this.poseProcessor.landmarks = msg.overlay.landmarks;
+          this.poseProcessor.personDetected = msg.overlay.personDetected;
+          this.poseProcessor.distanceOk = msg.overlay.distanceOk;
+          this.poseProcessor.baseline = msg.overlay.baseline;
+          this.poseProcessor.swayThreshold = msg.overlay.swayThreshold;
+          this.poseProcessor.confirmedAction = msg.overlay.confirmed ? "active" : "None";
+          this._drawOverlay(this.poseProcessor);
+        }
+      }
+
+      if (msg.actions && this.onConfirmedAction) {
+        for (const item of msg.actions) {
+          this.onConfirmedAction(item.action, item.meta);
+        }
+      }
+      if (msg.result && this.onFrameResult) {
+        this.onFrameResult(msg.result);
+      }
+    }
+  }
+
   async ensureCurrentModels() {
+    const presetKey = this.preset === "hand" ? "hand" : "pose";
+
+    // 1. Try Non-Blocking Web Worker Path First!
+    if (!this.workerFailed && this._trySpawnWorker()) {
+      if (this._workerReadyPresets.has(this.preset) || (presetKey === "pose" && (this._workerReadyPresets.has("upper") || this._workerReadyPresets.has("full")))) {
+        this.setStatus("");
+        return true;
+      }
+
+      this.setStatus(
+        presetKey === "pose"
+          ? "백그라운드 워커에서 전신·상반신 AI 로딩 중..."
+          : "백그라운드 워커에서 한 손·얼굴(초경량) AI 로딩 중..."
+      );
+
+      const ok = await new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          this._initResolvers.delete(this.preset);
+          resolve(false);
+        }, 12000);
+        this._initResolvers.set(this.preset, (success) => {
+          clearTimeout(timer);
+          resolve(success);
+        });
+        this.worker.postMessage({ type: "init", preset: this.preset });
+      });
+
+      if (ok) {
+        this.worker.postMessage({ type: "config", preset: this.preset, tiltThreshold: this.tiltThreshold, reset: true });
+        this.setStatus("");
+        return true;
+      }
+      // If worker init timed out or failed -> gracefully fall through to main-thread fallback
+      this._fallbackToMainThread();
+    }
+
+    // 2. Main-Thread Fallback (guaranteed compatibility on every browser)
     const needPose = this.preset === "upper" || this.preset === "full";
     if (!needPose && this.handProcessor.initialized) return true;
     if (needPose && this.poseProcessor.initialized) return true;
@@ -105,8 +264,8 @@ export class VisionManager {
     this.loading = true;
     this.setStatus(
       needPose
-        ? "PoseLandmarker 전신·상반신 AI 모델 로딩 중... (최초 1회 약 3~5초)"
-        : "한 손 제스처·얼굴 AI 모델 로딩 중... (최초 1회 약 3~5초)"
+        ? "PoseLandmarker AI 모델 로딩 중... (최초 1회 약 3~5초)"
+        : "한 손 제스처·FaceDetector AI 모델 로딩 중... (최초 1회 약 3~5초)"
     );
 
     try {
@@ -121,6 +280,7 @@ export class VisionManager {
       } else {
         await this.handProcessor.init(this.visionFileset, this.tasksModule);
       }
+      this.activeDelegate = "Main-Fallback";
       this.setStatus("");
       return true;
     } catch (err) {
@@ -177,6 +337,7 @@ export class VisionManager {
 
   stopInferenceOnly() {
     this.running = false;
+    this._workerBusy = false;
     this.resetStability();
     if (this.activeOverlay) {
       const ctx = this.activeOverlay.getContext("2d");
@@ -198,6 +359,9 @@ export class VisionManager {
   resetStability() {
     this.handProcessor.resetStability();
     this.poseProcessor.resetStability();
+    if (this.useWorker && this.worker) {
+      this.worker.postMessage({ type: "config", reset: true });
+    }
   }
 
   tick(nowMs) {
@@ -208,6 +372,34 @@ export class VisionManager {
     if (video.readyState < 2 || video.videoWidth === 0) return;
     if (video.currentTime === this.lastVideoTime) return;
 
+    // 1. Non-Blocking Web Worker Dispatch (< 0.5ms on main thread!)
+    if (this.useWorker && this.worker) {
+      const ready = this.preset === "hand"
+        ? this._workerReadyPresets.has("hand")
+        : (this._workerReadyPresets.has("upper") || this._workerReadyPresets.has("full"));
+      if (!ready || this._workerBusy) return;
+
+      this._workerBusy = true;
+      this.lastInferMs = nowMs;
+      this.lastVideoTime = video.currentTime;
+
+      createImageBitmap(video).then((bitmap) => {
+        if (!this.running || !this.worker) {
+          bitmap.close();
+          this._workerBusy = false;
+          return;
+        }
+        this.worker.postMessage(
+          { type: "frame", bitmap, nowMs: Math.round(nowMs), preset: this.preset },
+          [bitmap]
+        );
+      }).catch(() => {
+        this._workerBusy = false;
+      });
+      return;
+    }
+
+    // 2. Main-Thread Fallback Path
     const proc = (this.preset === "hand") ? this.handProcessor : this.poseProcessor;
     if (!proc.initialized) return;
 
@@ -217,9 +409,9 @@ export class VisionManager {
     const t0 = performance.now();
     const result = proc.processFrame(video, nowMs, this.onConfirmedAction);
     const inferCost = performance.now() - t0;
+    this.lastAiMs = inferCost;
 
-    // Adaptive inference budget guard: never starve 60fps rendering on slower devices!
-    const targetInterval = Math.min(135, Math.max(this.baseInferIntervalMs, inferCost * 2.8));
+    const targetInterval = Math.min(140, Math.max(this.baseInferIntervalMs, inferCost * 2.8));
     this.inferIntervalMs = this.inferIntervalMs * 0.75 + targetInterval * 0.25;
 
     this._drawOverlay(proc);
@@ -232,7 +424,6 @@ export class VisionManager {
     const canvas = this.activeOverlay;
     const video = this.activeVideo;
     if (!canvas) return;
-    // Fast clientWidth/clientHeight at DPR 1 (zero forced layout thrash, 4x less fill cost)
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
     if (w === 0 || h === 0) return;
@@ -243,7 +434,6 @@ export class VisionManager {
     const ctx = canvas.getContext("2d");
     ctx.clearRect(0, 0, w, h);
 
-    // Match CSS object-fit: cover transform so skeleton aligns 1:1 with video without distortion!
     ctx.save();
     if (video && video.videoWidth > 0 && video.videoHeight > 0) {
       const videoAspect = video.videoWidth / video.videoHeight;

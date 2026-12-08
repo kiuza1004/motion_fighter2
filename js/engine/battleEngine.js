@@ -5,9 +5,9 @@
  * - 6종 캐릭터별 고유 프레임 데이터, 리치, 투사체(부메랑/파이어볼/포효파/선풍각), 낙뢰 오프셋 반영
  */
 
-import { getCharacterById } from "../config/characters.js?v=2.6.0";
-import { drawStage } from "../render/stageRenderer.js?v=2.6.0";
-import { drawFighterCharacter, drawProjectile } from "../render/fighterRenderer.js?v=2.6.0";
+import { getCharacterById } from "../config/characters.js?v=3.0.0";
+import { drawStage } from "../render/stageRenderer.js?v=3.0.0";
+import { drawFighterCharacter, drawProjectile } from "../render/fighterRenderer.js?v=3.0.0";
 
 export const FLOOR_Y = 468;
 export const ARENA_H = 540;
@@ -20,9 +20,12 @@ export class BattleEngine {
     this.onGameOver = onGameOver;
     this.onHudUpdate = onHudUpdate;
 
-    // Cached backing canvas dimensions (avoids forced layout getBoundingClientRect every frame!)
+    // Cached backing canvas dimensions + Dynamic Resolution Scaling (DRS)
     this._cw = 0;
     this._ch = 0;
+    this.dprCap = 1.5;
+    this._lowFpsStreak = 0;
+    this._highFpsStreak = 0;
     this._bindCanvasResize();
 
     this.arenaW = 960;
@@ -76,8 +79,7 @@ export class BattleEngine {
       const w = this.canvas.clientWidth;
       const h = this.canvas.clientHeight;
       if (w === 0 || h === 0) return;
-      // Cap DPR at 1.5 for crisp visuals with 44% fewer pixels shaded on Retina/4K screens!
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const dpr = Math.min(window.devicePixelRatio || 1, this.dprCap);
       const cw = Math.round(w * dpr);
       const ch = Math.round(h * dpr);
       if (this.canvas.width !== cw || this.canvas.height !== ch) {
@@ -92,6 +94,27 @@ export class BattleEngine {
       new ResizeObserver(syncSize).observe(this.canvas);
     } else {
       window.addEventListener("resize", syncSize);
+    }
+  }
+
+  // Dynamic Resolution Scaling: automatically protects 60fps on budget/throttled devices!
+  reportFps(fps) {
+    if (fps < 48) {
+      this._lowFpsStreak++;
+      this._highFpsStreak = 0;
+      if (this._lowFpsStreak >= 2 && this.dprCap > 0.85) {
+        this.dprCap = this.dprCap > 1.0 ? 1.0 : 0.85;
+        this._lowFpsStreak = 0;
+        this._syncCanvasSize?.();
+      }
+    } else if (fps >= 57) {
+      this._highFpsStreak++;
+      this._lowFpsStreak = 0;
+      if (this._highFpsStreak >= 8 && this.dprCap < 1.5) {
+        this.dprCap = this.dprCap < 1.0 ? 1.0 : 1.5;
+        this._highFpsStreak = 0;
+        this._syncCanvasSize?.();
+      }
     }
   }
 

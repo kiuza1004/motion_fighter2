@@ -323,11 +323,26 @@ assert.strictEqual(visited.length, 7, "Demo must cycle cleanly across all 7 acti
 assert.deepStrictEqual(visited, ["kick", "hadoken", "guard", "super", "dodge", "jump", "jab"]);
 console.log("   OK (21 distinct SVG illustrations & 7-action sequential MotionDemoPlayer verified!)");
 
-console.log("7) Performance & Zero-Lag Regression Checks...");
+console.log("7) Performance & Zero-Lag Architecture Checks (v3.0.0)...");
 const fighterRendererSrc = fs.readFileSync(path.join(root, "js", "render", "fighterRenderer.js"), "utf8");
 assert(!fighterRendererSrc.includes("shadowBlur"), "shadowBlur must be eliminated from fighterRenderer.js for 60fps performance!");
+assert(fighterRendererSrc.includes("stampSprite") && fighterRendererSrc.includes("_spriteCache"), "Offscreen sprite parts cache must be active!");
+
 const stageRendererSrc = fs.readFileSync(path.join(root, "js", "render", "stageRenderer.js"), "utf8");
 assert(stageRendererSrc.includes("stageCache"), "stageRenderer.js must use offscreen static stage caching!");
+
+const handVisionSrc = fs.readFileSync(path.join(root, "js", "vision", "handVision.js"), "utf8");
+assert(!handVisionSrc.includes("FaceLandmarker") && handVisionSrc.includes("FaceDetector"), "Heavy 468-pt FaceLandmarker must be replaced with 6-pt FaceDetector!");
+const workerSrc = fs.readFileSync(path.join(root, "js", "vision", "vision.worker.js"), "utf8");
+assert(workerSrc.includes("FaceDetector") && workerSrc.includes("bitmap.close"), "vision.worker.js must use FaceDetector and close ImageBitmap!");
+
+// Verify Dynamic Resolution Scaling (DRS)
+engine.dprCap = 1.5;
+engine.reportFps(38);
+engine.reportFps(38);
+assert.strictEqual(engine.dprCap, 1.0, "DRS must step DPR down to 1.0 on sustained low FPS");
+for (let i = 0; i < 8; i++) engine.reportFps(60);
+assert.strictEqual(engine.dprCap, 1.5, "DRS must restore DPR cleanly when 60fps recovers");
 
 // 600-frame (10-second) 4-player chaos physics benchmark
 const t0 = performance.now();
@@ -347,6 +362,6 @@ engine.phase = "fight";
 for (let i = 0; i < 600; i++) engine.update(1 / 60, i / 60);
 const elapsedMs = performance.now() - t0;
 assert(elapsedMs < 250, `4P 600-frame simulation too slow: ${elapsedMs.toFixed(1)}ms`);
-console.log(`   OK (Zero shadowBlur, offscreen stage cache active, 4P 600-frame sim = ${elapsedMs.toFixed(1)}ms)`);
+console.log(`   OK (Web Worker AI, 6-pt FaceDetector, Offscreen Sprite Cache, DRS verified; 4P 600-frame sim = ${elapsedMs.toFixed(1)}ms)`);
 
 console.log("ALL VERIFICATION CHECKS PASSED!");

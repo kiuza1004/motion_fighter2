@@ -5,9 +5,36 @@
  * - 각 캐릭터 체형(인간형/마도사/유대류/맹수 사족)에 맞춘 전용 액션 포즈 및 VFX
  */
 
-import { getCharacterById } from "../config/characters.js?v=2.6.0";
+import { getCharacterById } from "../config/characters.js?v=3.0.0";
 
 const _shadeCache = new Map();
+const _spriteCache = new Map();
+
+/**
+ * Offscreen 2x Sprite Atlas Helper:
+ * Pre-bakes complex faces, gloves, shields, and projectiles ONCE into an offscreen canvas,
+ * then stamps them with a single GPU-accelerated ctx.drawImage() at 60fps!
+ */
+function stampSprite(ctx, key, w, h, ox, oy, bakeFn) {
+  if (typeof document === "undefined") {
+    bakeFn(ctx);
+    return;
+  }
+  let sprite = _spriteCache.get(key);
+  if (!sprite) {
+    if (_spriteCache.size > 120) _spriteCache.clear();
+    const scale = 2;
+    sprite = document.createElement("canvas");
+    sprite.width = Math.ceil(w * scale);
+    sprite.height = Math.ceil(h * scale);
+    const sctx = sprite.getContext("2d");
+    sctx.scale(scale, scale);
+    sctx.translate(ox, oy);
+    bakeFn(sctx);
+    _spriteCache.set(key, sprite);
+  }
+  ctx.drawImage(sprite, -ox, -oy, w, h);
+}
 
 /* =========================================================================
  * ANATOMY, SHADING & 2-BONE IK UTILITIES
@@ -122,146 +149,7 @@ function drawRealisticFace(ctx, {
   skin, skinLight, skinDark, hair, hairLight, eyeColor = "#1a1f2c",
   headbandColor = null, timeSec = 0, hairStyle = "spiky", intense = false
 }) {
-  // Back hair silhouette
-  ctx.fillStyle = shadeHex(hair, -18);
-  ctx.strokeStyle = "#121520";
-  ctx.lineWidth = 1.6;
-  if (hairStyle === "spiky") {
-    ctx.beginPath();
-    ctx.moveTo(-13, -10);
-    ctx.lineTo(-22, -16);
-    ctx.lineTo(-15, -22);
-    ctx.lineTo(-20, -28);
-    ctx.lineTo(-6, -27);
-    ctx.lineTo(2, -31);
-    ctx.lineTo(12, -23);
-    ctx.lineTo(17, -14);
-    ctx.lineTo(-10, -2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  } else if (hairStyle === "swept") {
-    ctx.beginPath();
-    ctx.moveTo(-14, -6);
-    ctx.quadraticCurveTo(-24, -18, -12, -28);
-    ctx.quadraticCurveTo(4, -33, 18, -16);
-    ctx.lineTo(-8, 2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  }
-
-  // Sculpted Head & Jawline (not a plain circle!)
-  const faceGrad = ctx.createLinearGradient(-10, -18, 16, 14);
-  faceGrad.addColorStop(0, skinLight);
-  faceGrad.addColorStop(0.55, skin);
-  faceGrad.addColorStop(1, skinDark);
-  ctx.fillStyle = faceGrad;
-  ctx.strokeStyle = "#181a24";
-  ctx.lineWidth = 1.7;
-
-  ctx.beginPath();
-  ctx.moveTo(-11, -16);
-  ctx.quadraticCurveTo(4, -21, 14, -12); // Forehead
-  ctx.lineTo(16, -2);                     // Brow / nose bridge
-  ctx.lineTo(18, 2);                      // Nose tip
-  ctx.lineTo(15, 5);                      // Upper lip
-  ctx.lineTo(14, 13);                     // Chiseled chin
-  ctx.lineTo(2, 16);                      // Jawline
-  ctx.lineTo(-11, 10);                    // Back jaw
-  ctx.quadraticCurveTo(-16, -2, -11, -16);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // Cheekbone shadow & Ear
-  ctx.fillStyle = "rgba(0,0,0,0.14)";
-  ctx.beginPath();
-  ctx.moveTo(-4, 4); ctx.lineTo(8, 7); ctx.lineTo(2, 14); ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = skin;
-  ctx.strokeStyle = "#181a24";
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.ellipse(-8, 1, 3.5, 5.5, -0.15, 0, Math.PI * 2);
-  ctx.fill(); ctx.stroke();
-
-  // Expressive Eye + Determined Eyebrow + Nose shadow + Mouth
-  ctx.fillStyle = "#ffffff";
-  ctx.beginPath();
-  ctx.moveTo(4, -4); ctx.lineTo(13, -4.5); ctx.lineTo(12, -1); ctx.lineTo(5, -1);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = eyeColor;
-  ctx.beginPath();
-  ctx.arc(9.5, -2.8, 2.1, 0, Math.PI * 2);
-  ctx.fill();
-  // Specular eye catchlight
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(10.2, -3.8, 1.1, 1.1);
-
-  // Sharp angled brow
-  ctx.strokeStyle = "#14161e";
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.moveTo(3, -8.5);
-  ctx.lineTo(14.5, -5.8);
-  ctx.stroke();
-
-  // Mouth (clenched / battle shout)
-  ctx.strokeStyle = "#5c2d24";
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  if (intense) {
-    ctx.fillStyle = "#4d1414";
-    ctx.ellipse(10.5, 9, 4.2, 2.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  } else {
-    ctx.moveTo(6.5, 9.5);
-    ctx.lineTo(13.5, 9);
-    ctx.stroke();
-  }
-
-  // Front Hair Layers
-  ctx.fillStyle = hair;
-  ctx.strokeStyle = "#121520";
-  ctx.lineWidth = 1.4;
-  if (hairStyle === "flatTop") {
-    ctx.beginPath();
-    ctx.moveTo(-14, -8);
-    ctx.lineTo(-15, -21);
-    ctx.lineTo(14, -22);
-    ctx.lineTo(15, -13);
-    ctx.lineTo(-4, -12);
-    ctx.lineTo(-10, -2);
-    ctx.closePath();
-    ctx.fill(); ctx.stroke();
-  } else if (hairStyle === "spiky" || hairStyle === "swept") {
-    ctx.beginPath();
-    ctx.moveTo(-13, -10);
-    ctx.lineTo(-10, -23);
-    ctx.lineTo(2, -26);
-    ctx.lineTo(15, -19);
-    ctx.lineTo(16, -12);
-    ctx.lineTo(7, -14);
-    ctx.lineTo(2, -9);
-    ctx.lineTo(-4, -13);
-    ctx.lineTo(-10, -3);
-    ctx.closePath();
-    ctx.fill(); ctx.stroke();
-
-    // Hair highlight streak
-    ctx.strokeStyle = hairLight;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(-6, -21);
-    ctx.quadraticCurveTo(3, -22, 10, -17);
-    ctx.stroke();
-  }
-
-  // Flowing Headband (Karate)
+  // Fluttering Headband Ribbons (dynamic animation behind cached head sprite!)
   if (headbandColor) {
     const wave1 = Math.sin(timeSec * 12) * 8;
     const wave2 = Math.cos(timeSec * 14) * 7;
@@ -281,22 +169,87 @@ function drawRealisticFace(ctx, {
     ctx.moveTo(-12, -11);
     ctx.quadraticCurveTo(-25, -3 + wave2, -38, 7 + wave2);
     ctx.stroke();
-
-    // Forehead band
-    const bGrad = ctx.createLinearGradient(0, -17, 0, -10);
-    bGrad.addColorStop(0, shadeHex(headbandColor, 28));
-    bGrad.addColorStop(1, shadeHex(headbandColor, -30));
-    ctx.fillStyle = bGrad;
-    ctx.strokeStyle = "#161820";
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(-14, -15.5);
-    ctx.lineTo(15.5, -14.5);
-    ctx.lineTo(15.5, -9.5);
-    ctx.lineTo(-14, -10.5);
-    ctx.closePath();
-    ctx.fill(); ctx.stroke();
   }
+
+  // Pre-baked 2x HiDPI Head Sprite (1 drawImage per frame instead of 15 paths + 2 gradients!)
+  const key = `face_${skin}_${hair}_${eyeColor}_${headbandColor || ""}_${hairStyle}_${intense ? 1 : 0}`;
+  stampSprite(ctx, key, 64, 64, 30, 38, (sctx) => {
+    sctx.fillStyle = shadeHex(hair, -18);
+    sctx.strokeStyle = "#121520";
+    sctx.lineWidth = 1.6;
+    if (hairStyle === "spiky") {
+      sctx.beginPath();
+      sctx.moveTo(-13, -10); sctx.lineTo(-22, -16); sctx.lineTo(-15, -22);
+      sctx.lineTo(-20, -28); sctx.lineTo(-6, -27); sctx.lineTo(2, -31);
+      sctx.lineTo(12, -23); sctx.lineTo(17, -14); sctx.lineTo(-10, -2);
+      sctx.closePath(); sctx.fill(); sctx.stroke();
+    } else if (hairStyle === "swept") {
+      sctx.beginPath();
+      sctx.moveTo(-14, -6); sctx.quadraticCurveTo(-24, -18, -12, -28);
+      sctx.quadraticCurveTo(4, -33, 18, -16); sctx.lineTo(-8, 2);
+      sctx.closePath(); sctx.fill(); sctx.stroke();
+    }
+
+    const faceGrad = sctx.createLinearGradient(-10, -18, 16, 14);
+    faceGrad.addColorStop(0, skinLight); faceGrad.addColorStop(0.55, skin); faceGrad.addColorStop(1, skinDark);
+    sctx.fillStyle = faceGrad; sctx.strokeStyle = "#181a24"; sctx.lineWidth = 1.7;
+    sctx.beginPath();
+    sctx.moveTo(-11, -16); sctx.quadraticCurveTo(4, -21, 14, -12);
+    sctx.lineTo(16, -2); sctx.lineTo(18, 2); sctx.lineTo(15, 5);
+    sctx.lineTo(14, 13); sctx.lineTo(2, 16); sctx.lineTo(-11, 10);
+    sctx.quadraticCurveTo(-16, -2, -11, -16);
+    sctx.closePath(); sctx.fill(); sctx.stroke();
+
+    sctx.fillStyle = "rgba(0,0,0,0.14)";
+    sctx.beginPath(); sctx.moveTo(-4, 4); sctx.lineTo(8, 7); sctx.lineTo(2, 14); sctx.closePath(); sctx.fill();
+
+    sctx.fillStyle = skin; sctx.strokeStyle = "#181a24"; sctx.lineWidth = 1.4;
+    sctx.beginPath(); sctx.ellipse(-8, 1, 3.5, 5.5, -0.15, 0, Math.PI * 2); sctx.fill(); sctx.stroke();
+
+    sctx.fillStyle = "#ffffff";
+    sctx.beginPath(); sctx.moveTo(4, -4); sctx.lineTo(13, -4.5); sctx.lineTo(12, -1); sctx.lineTo(5, -1); sctx.closePath(); sctx.fill();
+    sctx.fillStyle = eyeColor;
+    sctx.beginPath(); sctx.arc(9.5, -2.8, 2.1, 0, Math.PI * 2); sctx.fill();
+    sctx.fillStyle = "#fff"; sctx.fillRect(10.2, -3.8, 1.1, 1.1);
+
+    sctx.strokeStyle = "#14161e"; sctx.lineWidth = 2.4;
+    sctx.beginPath(); sctx.moveTo(3, -8.5); sctx.lineTo(14.5, -5.8); sctx.stroke();
+
+    sctx.strokeStyle = "#5c2d24"; sctx.lineWidth = 1.6;
+    sctx.beginPath();
+    if (intense) {
+      sctx.fillStyle = "#4d1414";
+      sctx.ellipse(10.5, 9, 4.2, 2.5, 0, 0, Math.PI * 2); sctx.fill(); sctx.stroke();
+    } else {
+      sctx.moveTo(6.5, 9.5); sctx.lineTo(13.5, 9); sctx.stroke();
+    }
+
+    sctx.fillStyle = hair; sctx.strokeStyle = "#121520"; sctx.lineWidth = 1.4;
+    if (hairStyle === "flatTop") {
+      sctx.beginPath();
+      sctx.moveTo(-14, -8); sctx.lineTo(-15, -21); sctx.lineTo(14, -22);
+      sctx.lineTo(15, -13); sctx.lineTo(-4, -12); sctx.lineTo(-10, -2);
+      sctx.closePath(); sctx.fill(); sctx.stroke();
+    } else if (hairStyle === "spiky" || hairStyle === "swept") {
+      sctx.beginPath();
+      sctx.moveTo(-13, -10); sctx.lineTo(-10, -23); sctx.lineTo(2, -26);
+      sctx.lineTo(15, -19); sctx.lineTo(16, -12); sctx.lineTo(7, -14);
+      sctx.lineTo(2, -9); sctx.lineTo(-4, -13); sctx.lineTo(-10, -3);
+      sctx.closePath(); sctx.fill(); sctx.stroke();
+
+      sctx.strokeStyle = hairLight; sctx.lineWidth = 1.5;
+      sctx.beginPath(); sctx.moveTo(-6, -21); sctx.quadraticCurveTo(3, -22, 10, -17); sctx.stroke();
+    }
+
+    if (headbandColor) {
+      const bGrad = sctx.createLinearGradient(0, -17, 0, -10);
+      bGrad.addColorStop(0, shadeHex(headbandColor, 28)); bGrad.addColorStop(1, shadeHex(headbandColor, -30));
+      sctx.fillStyle = bGrad; sctx.strokeStyle = "#161820"; sctx.lineWidth = 1.4;
+      sctx.beginPath();
+      sctx.moveTo(-14, -15.5); sctx.lineTo(15.5, -14.5); sctx.lineTo(15.5, -9.5); sctx.lineTo(-14, -10.5);
+      sctx.closePath(); sctx.fill(); sctx.stroke();
+    }
+  });
 }
 
 /* =========================================================================
@@ -436,33 +389,36 @@ function drawAuraAndTelegraph(ctx, f, pal, timeSec) {
 function drawGuardShield(ctx, archetype, pal, timeSec) {
   ctx.save();
   if (archetype === "wizard") {
-    const pulse = 1 + Math.sin(timeSec * 14) * 0.05;
-    ctx.strokeStyle = "#a29bfe";
-    ctx.fillStyle = "rgba(108, 92, 231, 0.34)";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const a = (i * Math.PI) / 3 + timeSec * 0.5;
-      const rx = 34 + Math.cos(a) * 46 * pulse;
-      const ry = -88 + Math.sin(a) * 46 * pulse;
-      if (i === 0) ctx.moveTo(rx, ry);
-      else ctx.lineTo(rx, ry);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    ctx.translate(34, -88);
+    ctx.rotate(timeSec * 0.5);
+    stampSprite(ctx, "shield_wizard", 104, 104, 52, 52, (sctx) => {
+      sctx.strokeStyle = "#a29bfe";
+      sctx.fillStyle = "rgba(108, 92, 231, 0.34)";
+      sctx.lineWidth = 3;
+      sctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        const rx = Math.cos(a) * 46;
+        const ry = Math.sin(a) * 46;
+        if (i === 0) sctx.moveTo(rx, ry);
+        else sctx.lineTo(rx, ry);
+      }
+      sctx.closePath(); sctx.fill(); sctx.stroke();
+    });
   } else {
-    const shieldGrad = ctx.createRadialGradient(34, -84, 6, 34, -84, 56);
-    shieldGrad.addColorStop(0, "rgba(112, 161, 255, 0.12)");
-    shieldGrad.addColorStop(0.75, "rgba(30, 144, 255, 0.46)");
-    shieldGrad.addColorStop(1, "rgba(0, 210, 255, 0.85)");
-    ctx.fillStyle = shieldGrad;
-    ctx.strokeStyle = "#70a1ff";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(30, -84, 50, -Math.PI * 0.45, Math.PI * 0.45);
-    ctx.stroke();
-    ctx.fill();
+    ctx.translate(30, -84);
+    stampSprite(ctx, "shield_martial", 120, 120, 60, 60, (sctx) => {
+      const shieldGrad = sctx.createRadialGradient(4, 0, 6, 4, 0, 56);
+      shieldGrad.addColorStop(0, "rgba(112, 161, 255, 0.12)");
+      shieldGrad.addColorStop(0.75, "rgba(30, 144, 255, 0.46)");
+      shieldGrad.addColorStop(1, "rgba(0, 210, 255, 0.85)");
+      sctx.fillStyle = shieldGrad;
+      sctx.strokeStyle = "#70a1ff";
+      sctx.lineWidth = 3;
+      sctx.beginPath();
+      sctx.arc(0, 0, 50, -Math.PI * 0.45, Math.PI * 0.45);
+      sctx.stroke(); sctx.fill();
+    });
   }
   ctx.restore();
 }
@@ -470,60 +426,45 @@ function drawGuardShield(ctx, archetype, pal, timeSec) {
 function drawLeatherBoxingGlove(ctx, x, y, color, cuff, r) {
   ctx.save();
   ctx.translate(x, y);
-  // Taped wrist cuff
-  ctx.fillStyle = "#f1f2f6";
-  ctx.strokeStyle = "#161925";
-  ctx.lineWidth = 1.6;
-  drawRoundedRect(ctx, -r - 5, -r * 0.48, 9, r * 0.96, 3);
-  ctx.fill(); ctx.stroke();
+  const rr = Math.round(r);
+  const size = rr * 3 + 12;
+  stampSprite(ctx, `bglove_${color}_${cuff}_${rr}`, size, size, size / 2, size / 2, (sctx) => {
+    sctx.fillStyle = "#f1f2f6";
+    sctx.strokeStyle = "#161925";
+    sctx.lineWidth = 1.6;
+    drawRoundedRect(sctx, -r - 5, -r * 0.48, 9, r * 0.96, 3);
+    sctx.fill(); sctx.stroke();
 
-  // Main glossy padded glove
-  const g = ctx.createRadialGradient(r * 0.2, -r * 0.3, r * 0.15, 0, 0, r * 1.15);
-  g.addColorStop(0, shadeHex(color, 52));
-  g.addColorStop(0.55, color);
-  g.addColorStop(1, shadeHex(color, -55));
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.ellipse(2, 0, r * 1.08, r * 0.92, 0, 0, Math.PI * 2);
-  ctx.fill(); ctx.stroke();
+    const g = sctx.createRadialGradient(r * 0.2, -r * 0.3, r * 0.15, 0, 0, r * 1.15);
+    g.addColorStop(0, shadeHex(color, 52));
+    g.addColorStop(0.55, color);
+    g.addColorStop(1, shadeHex(color, -55));
+    sctx.fillStyle = g;
+    sctx.beginPath(); sctx.ellipse(2, 0, r * 1.08, r * 0.92, 0, 0, Math.PI * 2); sctx.fill(); sctx.stroke();
 
-  // Thumb tuck contour
-  ctx.fillStyle = shadeHex(color, -20);
-  ctx.beginPath();
-  ctx.ellipse(2, r * 0.56, r * 0.56, r * 0.34, -0.15, 0, Math.PI * 2);
-  ctx.fill(); ctx.stroke();
+    sctx.fillStyle = shadeHex(color, -20);
+    sctx.beginPath(); sctx.ellipse(2, r * 0.56, r * 0.56, r * 0.34, -0.15, 0, Math.PI * 2); sctx.fill(); sctx.stroke();
 
-  // Gloss specular crescent
-  ctx.fillStyle = "rgba(255,255,255,0.42)";
-  ctx.beginPath();
-  ctx.ellipse(r * 0.24, -r * 0.36, r * 0.38, r * 0.18, -0.3, 0, Math.PI * 2);
-  ctx.fill();
+    sctx.fillStyle = "rgba(255,255,255,0.42)";
+    sctx.beginPath(); sctx.ellipse(r * 0.24, -r * 0.36, r * 0.38, r * 0.18, -0.3, 0, Math.PI * 2); sctx.fill();
 
-  // Gold/Accent cuff stripe
-  ctx.fillStyle = cuff;
-  ctx.fillRect(-r - 3, -r * 0.4, 4, r * 0.8);
+    sctx.fillStyle = cuff;
+    sctx.fillRect(-r - 3, -r * 0.4, 4, r * 0.8);
+  });
   ctx.restore();
 }
 
 function drawMartialGlove(ctx, x, y, color, skin) {
   ctx.save();
   ctx.translate(x, y);
-  // Fingerless MMA/Karate fighting glove
-  const g = ctx.createRadialGradient(2, -3, 2, 0, 0, 11);
-  g.addColorStop(0, shadeHex(color, 40));
-  g.addColorStop(0.65, color);
-  g.addColorStop(1, shadeHex(color, -45));
-  ctx.fillStyle = g;
-  ctx.strokeStyle = "#161925";
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.ellipse(1, 0, 10.5, 9, 0, 0, Math.PI * 2);
-  ctx.fill(); ctx.stroke();
-  // Knuckle highlight
-  ctx.fillStyle = skin;
-  ctx.beginPath();
-  ctx.arc(7, 2, 3.2, 0, Math.PI * 2);
-  ctx.fill();
+  stampSprite(ctx, `mglove_${color}_${skin}`, 32, 32, 16, 16, (sctx) => {
+    const g = sctx.createRadialGradient(2, -3, 2, 0, 0, 11);
+    g.addColorStop(0, shadeHex(color, 40)); g.addColorStop(0.65, color); g.addColorStop(1, shadeHex(color, -45));
+    sctx.fillStyle = g; sctx.strokeStyle = "#161925"; sctx.lineWidth = 1.6;
+    sctx.beginPath(); sctx.ellipse(1, 0, 10.5, 9, 0, 0, Math.PI * 2); sctx.fill(); sctx.stroke();
+    sctx.fillStyle = skin;
+    sctx.beginPath(); sctx.arc(7, 2, 3.2, 0, Math.PI * 2); sctx.fill();
+  });
   ctx.restore();
 }
 
@@ -531,10 +472,7 @@ function drawBareFoot(ctx, x, y, skin, skinDark, angle = 0) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
-  const g = ctx.createLinearGradient(0, -6, 0, 5);
-  g.addColorStop(0, skin);
-  g.addColorStop(1, skinDark);
-  ctx.fillStyle = g;
+  ctx.fillStyle = skin;
   ctx.strokeStyle = "#161925";
   ctx.lineWidth = 1.5;
   ctx.beginPath();
@@ -1705,62 +1643,73 @@ function drawTigerPaw(ctx, x, y, color, showClaws) {
 }
 
 /* =========================================================================
- * CHARACTER-SPECIFIC PROJECTILE RENDERER
+ * CHARACTER-SPECIFIC PROJECTILE RENDERER (Pre-Baked Offscreen Sprites!)
  * ========================================================================= */
 export function drawProjectile(ctx, p, timeSec) {
   ctx.save();
   const dir = p.vx >= 0 ? 1 : -1;
   const kind = p.kind || "energyOrb";
   const color = p.color || "#00d2d3";
+  const r = Math.round(p.radius || 26);
 
+  ctx.translate(p.x, p.y);
+  if (kind === "boomerang") {
+    ctx.rotate(timeSec * 18 * dir);
+    stampSprite(ctx, `proj_boom_${color}`, 72, 72, 36, 36, (sctx) => {
+      sctx.lineCap = "round";
+      sctx.beginPath(); sctx.moveTo(-22, -16); sctx.quadraticCurveTo(10, -4, -18, 20);
+      sctx.strokeStyle = "rgba(255, 165, 2, 0.35)"; sctx.lineWidth = 14; sctx.stroke();
+      sctx.strokeStyle = "#ffd32a"; sctx.lineWidth = 8; sctx.stroke();
+      sctx.strokeStyle = "#ff4757"; sctx.lineWidth = 3; sctx.stroke();
+    });
+    ctx.restore();
+    return;
+  }
+
+  ctx.scale(dir, 1);
   if (kind === "fireball") {
-    const tail = ctx.createLinearGradient(p.x - dir * 82, p.y, p.x, p.y);
-    tail.addColorStop(0, "rgba(255, 71, 87, 0)");
-    tail.addColorStop(1, "#ff6b2b");
-    ctx.fillStyle = tail;
-    ctx.beginPath();
-    ctx.ellipse(p.x - dir * 32, p.y, 48, 22 + Math.sin(timeSec * 35) * 4, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    const g = ctx.createRadialGradient(p.x, p.y, 4, p.x, p.y, p.radius + 8);
-    g.addColorStop(0, "#fffde7"); g.addColorStop(0.45, "#ffa502");
-    g.addColorStop(0.8, "#ff4757"); g.addColorStop(1, "rgba(255, 71, 87, 0)");
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(p.x, p.y, p.radius + 8, 0, Math.PI * 2); ctx.fill();
+    stampSprite(ctx, `proj_fire_${r}`, 160, 88, 108, 44, (sctx) => {
+      const tail = sctx.createLinearGradient(-82, 0, 0, 0);
+      tail.addColorStop(0, "rgba(255, 71, 87, 0)"); tail.addColorStop(1, "#ff6b2b");
+      sctx.fillStyle = tail;
+      sctx.beginPath(); sctx.ellipse(-32, 0, 48, 22, 0, 0, Math.PI * 2); sctx.fill();
+      const g = sctx.createRadialGradient(0, 0, 4, 0, 0, r + 8);
+      g.addColorStop(0, "#fffde7"); g.addColorStop(0.45, "#ffa502");
+      g.addColorStop(0.8, "#ff4757"); g.addColorStop(1, "rgba(255, 71, 87, 0)");
+      sctx.fillStyle = g;
+      sctx.beginPath(); sctx.arc(0, 0, r + 8, 0, Math.PI * 2); sctx.fill();
+    });
   } else if (kind === "windCrescent") {
-    ctx.translate(p.x, p.y); ctx.scale(dir, 1);
-    ctx.beginPath(); ctx.arc(-14, 0, 34, -Math.PI * 0.42, Math.PI * 0.42);
-    ctx.strokeStyle = "rgba(24, 220, 255, 0.35)"; ctx.lineWidth = 15; ctx.stroke();
-    ctx.strokeStyle = "#18dcff"; ctx.lineWidth = 8; ctx.stroke();
-    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3.5; ctx.stroke();
-  } else if (kind === "boomerang") {
-    ctx.translate(p.x, p.y); ctx.rotate(timeSec * 18 * dir);
-    ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(-22, -16); ctx.quadraticCurveTo(10, -4, -18, 20);
-    ctx.strokeStyle = "rgba(255, 165, 2, 0.35)"; ctx.lineWidth = 14; ctx.stroke();
-    ctx.strokeStyle = "#ffd32a"; ctx.lineWidth = 8; ctx.stroke();
-    ctx.strokeStyle = "#ff4757"; ctx.lineWidth = 3; ctx.stroke();
+    stampSprite(ctx, "proj_wind", 88, 96, 44, 48, (sctx) => {
+      sctx.beginPath(); sctx.arc(-14, 0, 34, -Math.PI * 0.42, Math.PI * 0.42);
+      sctx.strokeStyle = "rgba(24, 220, 255, 0.35)"; sctx.lineWidth = 15; sctx.stroke();
+      sctx.strokeStyle = "#18dcff"; sctx.lineWidth = 8; sctx.stroke();
+      sctx.strokeStyle = "#ffffff"; sctx.lineWidth = 3.5; sctx.stroke();
+    });
   } else if (kind === "roarWave") {
-    ctx.translate(p.x, p.y); ctx.scale(dir, 1);
-    for (let i = 0; i < 3; i++) {
-      ctx.strokeStyle = i === 0 ? "#fff200" : "#ff9f1a";
-      ctx.lineWidth = 6 - i * 1.5;
-      ctx.beginPath(); ctx.arc(-i * 14, 0, 34 - i * 5, -Math.PI * 0.45, Math.PI * 0.45); ctx.stroke();
-    }
+    stampSprite(ctx, "proj_roar", 104, 96, 62, 48, (sctx) => {
+      for (let i = 0; i < 3; i++) {
+        sctx.strokeStyle = i === 0 ? "#fff200" : "#ff9f1a";
+        sctx.lineWidth = 6 - i * 1.5;
+        sctx.beginPath(); sctx.arc(-i * 14, 0, 34 - i * 5, -Math.PI * 0.45, Math.PI * 0.45); sctx.stroke();
+      }
+    });
   } else if (kind === "shockwave") {
-    ctx.translate(p.x, p.y); ctx.scale(dir, 1);
-    ctx.strokeStyle = color; ctx.lineWidth = 7;
-    ctx.beginPath(); ctx.arc(-8, 0, 26, -Math.PI * 0.4, Math.PI * 0.4); ctx.stroke();
+    stampSprite(ctx, `proj_shock_${color}`, 72, 76, 36, 38, (sctx) => {
+      sctx.strokeStyle = color; sctx.lineWidth = 7;
+      sctx.beginPath(); sctx.arc(-8, 0, 26, -Math.PI * 0.4, Math.PI * 0.4); sctx.stroke();
+    });
   } else {
-    const tailGrad = ctx.createLinearGradient(p.x - dir * 70, p.y, p.x, p.y);
-    tailGrad.addColorStop(0, "rgba(30,144,255,0)"); tailGrad.addColorStop(1, color);
-    ctx.fillStyle = tailGrad;
-    ctx.beginPath(); ctx.ellipse(p.x - dir * 24, p.y, 44, 18, 0, 0, Math.PI * 2); ctx.fill();
-
-    const g = ctx.createRadialGradient(p.x, p.y, 4, p.x, p.y, p.radius + 8);
-    g.addColorStop(0, "#ffffff"); g.addColorStop(0.5, color); g.addColorStop(1, "rgba(30,144,255,0)");
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(p.x, p.y, p.radius + 8, 0, Math.PI * 2); ctx.fill();
+    stampSprite(ctx, `proj_orb_${color}_${r}`, 144, 80, 96, 40, (sctx) => {
+      const tailGrad = sctx.createLinearGradient(-70, 0, 0, 0);
+      tailGrad.addColorStop(0, "rgba(30,144,255,0)"); tailGrad.addColorStop(1, color);
+      sctx.fillStyle = tailGrad;
+      sctx.beginPath(); sctx.ellipse(-24, 0, 44, 18, 0, 0, Math.PI * 2); sctx.fill();
+      const g = sctx.createRadialGradient(0, 0, 4, 0, 0, r + 8);
+      g.addColorStop(0, "#ffffff"); g.addColorStop(0.5, color); g.addColorStop(1, "rgba(30,144,255,0)");
+      sctx.fillStyle = g;
+      sctx.beginPath(); sctx.arc(0, 0, r + 8, 0, Math.PI * 2); sctx.fill();
+    });
   }
   ctx.restore();
 }

@@ -6,15 +6,15 @@
  * - 2~4인 WebRTC P2P 멀티플레이 로비 및 30Hz 상태 동기화
  */
 
-import { CHARACTERS, getCharacterById } from "./config/characters.js?v=2.6.0";
-import { STAGES, getStageById } from "./config/stages.js?v=2.6.0";
-import { SoundEngine } from "./audio/soundEngine.js?v=2.6.0";
-import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=2.6.0";
-import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=2.6.0";
-import { BattleEngine } from "./engine/battleEngine.js?v=2.6.0";
-import { NetworkManager } from "./net/networkManager.js?v=2.6.0";
-import { getMotionIconSvg } from "./ui/motionIcons.js?v=2.6.0";
-import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=2.6.0";
+import { CHARACTERS, getCharacterById } from "./config/characters.js?v=3.0.0";
+import { STAGES, getStageById } from "./config/stages.js?v=3.0.0";
+import { SoundEngine } from "./audio/soundEngine.js?v=3.0.0";
+import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=3.0.0";
+import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=3.0.0";
+import { BattleEngine } from "./engine/battleEngine.js?v=3.0.0";
+import { NetworkManager } from "./net/networkManager.js?v=3.0.0";
+import { getMotionIconSvg } from "./ui/motionIcons.js?v=3.0.0";
+import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=3.0.0";
 
 const MODE_DESCRIPTIONS = {
   hybrid: "전면 카메라 모션 인식 + 하단 아케이드 버튼 동시 작동 (급박한 순간 비상 터치 지원)",
@@ -57,6 +57,8 @@ const app = {
   controlMode: "hybrid",    // hybrid | motion | button
   capturePreset: "hand",    // hand | upper | full
   standHud: false,
+  skeletonOnlyPip: true,    // Default ON in combat to eliminate GPU video compositing contention!
+  showPerfHud: true,
 
   selectedCharId: "karate",
   selectedCpuCharId: "random",
@@ -919,6 +921,17 @@ document.getElementById("btn-hud-calibrate").addEventListener("click", () => {
     app.battle.addFloatingText(localF.x, localF.y - 165, "영점 재측정 (0.6초 정지)", "#2ed573", 22);
   }
 });
+document.getElementById("btn-pip-video-toggle").addEventListener("click", (e) => {
+  app.skeletonOnlyPip = !app.skeletonOnlyPip;
+  document.getElementById("pip-box").classList.toggle("skeleton-only", app.skeletonOnlyPip);
+  e.currentTarget.classList.toggle("active-toggle", app.skeletonOnlyPip);
+  e.currentTarget.textContent = app.skeletonOnlyPip ? "🦴 뼈대" : "📷 영상";
+});
+document.getElementById("btn-perf-toggle").addEventListener("click", (e) => {
+  app.showPerfHud = !app.showPerfHud;
+  document.getElementById("perf-hud").classList.toggle("hidden", !app.showPerfHud);
+  e.currentTarget.classList.toggle("active-toggle", app.showPerfHud);
+});
 document.getElementById("btn-stand-hud").addEventListener("click", () => {
   setStandHud(!app.standHud);
 });
@@ -1055,9 +1068,15 @@ window.addEventListener("keyup", (e) => {
 });
 
 /* =========================================================================
- * 9. MAIN 60FPS GAME LOOP + ~18FPS VISION + ~30HZ WEBRTC SYNC
+ * 9. MAIN 60FPS GAME LOOP + NON-BLOCKING WORKER AI + LIVE PERF PROFILER
  * ========================================================================= */
 let lastFrameMs = performance.now();
+const perfState = {
+  frames: 0,
+  lastReportMs: performance.now(),
+  renderAccumMs: 0,
+  el: document.getElementById("perf-hud")
+};
 
 function mainLoop(nowMs) {
   const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastFrameMs) / 1000));
@@ -1065,7 +1084,6 @@ function mainLoop(nowMs) {
   const timeSec = nowMs / 1000;
 
   if (app.currentScreen === "select") {
-    // Animate character select card portraits subtly!
     for (const item of app.portraitCanvases) {
       renderCharacterPortrait(item.canvas, item.charId, timeSec);
     }
@@ -1078,7 +1096,6 @@ function mainLoop(nowMs) {
       app.vision.tick(nowMs);
     }
 
-    // Sync client guard state changes to Host
     if (app.battle.netRole === "client") {
       const guarding = app.battle.isLocalGuardingInput();
       if (guarding !== app.lastSentGuard) {
@@ -1087,13 +1104,35 @@ function mainLoop(nowMs) {
       }
     }
 
+    const rStart = performance.now();
     app.battle.update(dt, timeSec);
     app.battle.render(timeSec);
+    perfState.renderAccumMs += (performance.now() - rStart);
+    perfState.frames++;
 
-    // Host broadcasts authoritative snapshot at ~30Hz (33ms)
     if (app.battle.netRole === "host" && nowMs - app.lastNetBroadcastMs >= 33) {
       app.lastNetBroadcastMs = nowMs;
       app.net.hostBroadcastState(app.battle.exportNetState());
+    }
+
+    // Update live profiler & Dynamic Resolution Scaling every 500ms (zero DOM overhead!)
+    const elapsed = nowMs - perfState.lastReportMs;
+    if (elapsed >= 500) {
+      const fps = Math.round((perfState.frames * 1000) / elapsed);
+      const avgRender = perfState.renderAccumMs / Math.max(1, perfState.frames);
+      perfState.frames = 0;
+      perfState.renderAccumMs = 0;
+      perfState.lastReportMs = nowMs;
+
+      app.battle.reportFps(fps);
+
+      if (app.showPerfHud && perfState.el) {
+        const vp = app.vision.getPerfStats();
+        const aiText = app.controlMode === "button" ? "OFF" : `${Math.round(vp.aiMs)}ms (${vp.delegate})`;
+        perfState.el.textContent = `${fps} FPS · 렌더 ${avgRender.toFixed(1)}ms · AI ${aiText} · DPR ${app.battle.dprCap}`;
+        perfState.el.classList.toggle("warn", fps < 54 && fps >= 40);
+        perfState.el.classList.toggle("crit", fps < 40);
+      }
     }
   }
 
