@@ -2,8 +2,8 @@
  * 캘리브레이션 연습용 더미 + 캐릭터 선택 카드 미니 프리뷰 렌더러
  */
 
-import { getCharacterById } from "../config/characters.js?v=5.1.0";
-import { drawFighterCharacter, drawProjectile } from "./fighterRenderer.js?v=5.1.0";
+import { getCharacterById } from "../config/characters.js?v=5.2.0";
+import { drawFighterCharacter, drawProjectile, onSpriteAssetLoad } from "./fighterRenderer.js?v=5.2.0";
 
 export class DummyPreview {
   constructor(canvas) {
@@ -215,6 +215,13 @@ export class DummyPreview {
 
 export function renderCharacterPortrait(canvas, charId, timeSec = 0) {
   if (!canvas) return;
+  const charDef = getCharacterById(charId);
+  if (charDef.archetype === "sprite" && !canvas._spriteHooked) {
+    canvas._spriteHooked = true;
+    onSpriteAssetLoad(() => {
+      if (canvas.isConnected) renderCharacterPortrait(canvas, charId, timeSec);
+    });
+  }
   const ctx = canvas.getContext("2d");
   const w = canvas.width;
   const h = canvas.height;

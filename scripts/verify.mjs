@@ -43,21 +43,27 @@ const missingIds = [...new Set(idMatches)].filter(id => !html.includes(`id="${id
 assert.strictEqual(missingIds.length, 0, `Missing HTML IDs: ${missingIds.join(", ")}`);
 console.log(`   OK (${new Set(idMatches).size} referenced IDs verified in index.html)`);
 
-console.log("3) Verifying 6 Characters, 4 Stages, and 3 Capture Presets (hand / upper 1.2m / full 2.0m)...");
-assert.strictEqual(CHARACTERS.length, 6, "Must have 6 characters");
+console.log("3) Verifying 9 Characters (6 procedural + 3 sprite), 4 Stages, and 3 Capture Presets...");
+assert.strictEqual(CHARACTERS.length, 9, "Must have 9 characters");
 assert.deepStrictEqual(
   CHARACTERS.map(c => c.id),
-  ["karate", "boxing", "taekwondo", "wizard", "kangaroo", "tiger"]
+  ["karate", "boxing", "taekwondo", "wizard", "kangaroo", "tiger", "elena", "haruka", "valkyria"]
 );
 for (const c of CHARACTERS) {
   for (const mv of ["jab", "kick", "hadoken", "super"]) {
     assert(c.moves[mv]?.name && c.moves[mv]?.dmg > 0, `Invalid move ${mv} for ${c.id}`);
   }
+  if (c.archetype === "sprite") {
+    const idleFile = path.join(root, c.sprite.idleSrc.split("?")[0]);
+    const atkFile = path.join(root, c.sprite.attackSrc.split("?")[0]);
+    assert(fs.existsSync(idleFile), `Missing sprite idle PNG: ${idleFile}`);
+    assert(fs.existsSync(atkFile), `Missing sprite attack PNG: ${atkFile}`);
+  }
 }
 assert.strictEqual(STAGES.length, 4, "Must have 4 stages");
 assert.deepStrictEqual(Object.keys(CAPTURE_PRESETS), ["hand", "upper", "full"]);
 assert(html.includes('data-preset="full"'), "Full-body 2.0m preset button must be present in HTML menus");
-console.log("   OK (6 characters, 4 stages, 3 active presets verified)");
+console.log("   OK (9 characters including 3 cleaned sprite fighters, 4 stages, 3 active presets verified)");
 
 console.log("4) Running headless BattleEngine simulations (1v1, 4P FFA, 2v2 Team, Net Sync)...");
 const mockSound = { play() {} };
@@ -608,7 +614,7 @@ assert.strictEqual(bgm.climaxMode, true);
 bgm.stop();
 console.log("   OK (6 diverse 4-section battle themes, 5 situation tracks, climax boost, theme cycler verified!)");
 
-console.log("10) Verifying v5.0.0 Slower HP Balance & 30 Character Combo Finishers (5 per character)...");
+console.log("10) Verifying v5.2.0 Slower HP Balance & 45 Character Combo Finishers (5 per character across 9 fighters)...");
 const allComboIds = new Set();
 for (const c of CHARACTERS) {
   assert(c.maxHp >= 165, `Character ${c.id} maxHp should be >= 165 for longer fights, got ${c.maxHp}`);
@@ -619,7 +625,7 @@ for (const c of CHARACTERS) {
     allComboIds.add(cb.id);
   }
 }
-assert.strictEqual(allComboIds.size, 30, "Must have 30 unique combo finisher IDs across 6 characters");
+assert.strictEqual(allComboIds.size, 45, "Must have 45 unique combo finisher IDs across 9 characters");
 
 // Verify ComboChainTracker matches all 5 chains cleanly across karate & respects window timeout
 const tracker = new ComboChainTracker(2500, 100);

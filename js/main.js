@@ -6,18 +6,18 @@
  * - 2~4인 WebRTC P2P 멀티플레이 로비 및 30Hz 상태 동기화
  */
 
-import { CHARACTERS, getCharacterById } from "./config/characters.js?v=5.1.0";
-import { getCharacterCombos, ComboChainTracker, STEP_LABELS_KR } from "./config/combos.js?v=5.1.0";
-import { STAGES, getStageById } from "./config/stages.js?v=5.1.0";
-import { SoundEngine } from "./audio/soundEngine.js?v=5.1.0";
-import { BgmEngine } from "./audio/bgmEngine.js?v=5.1.0";
-import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=5.1.0";
-import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=5.1.0";
-import { BattleEngine } from "./engine/battleEngine.js?v=5.1.0";
-import { NetworkManager } from "./net/networkManager.js?v=5.1.0";
-import { getMotionIconSvg } from "./ui/motionIcons.js?v=5.1.0";
-import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=5.1.0";
-import { MatchRecorder } from "./media/matchRecorder.js?v=5.1.0";
+import { CHARACTERS, getCharacterById } from "./config/characters.js?v=5.2.0";
+import { getCharacterCombos, ComboChainTracker, STEP_LABELS_KR } from "./config/combos.js?v=5.2.0";
+import { STAGES, getStageById } from "./config/stages.js?v=5.2.0";
+import { SoundEngine } from "./audio/soundEngine.js?v=5.2.0";
+import { BgmEngine } from "./audio/bgmEngine.js?v=5.2.0";
+import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=5.2.0";
+import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=5.2.0";
+import { BattleEngine } from "./engine/battleEngine.js?v=5.2.0";
+import { NetworkManager } from "./net/networkManager.js?v=5.2.0";
+import { getMotionIconSvg } from "./ui/motionIcons.js?v=5.2.0";
+import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=5.2.0";
+import { MatchRecorder } from "./media/matchRecorder.js?v=5.2.0";
 
 const MODE_DESCRIPTIONS = {
   hybrid: "전면 카메라 모션 인식 + 하단 아케이드 버튼 동시 작동 (급박한 순간 비상 터치 지원)",

@@ -1,6 +1,6 @@
 /**
- * 6종 캐릭터 정의 (가라데 / 복싱 / 태권도 / 마법사 / 캥거루 / 호랑이)
- * 각 캐릭터는 고유 체형(archetype), 스탯, 기술명, 프레임 데이터, 투사체/돌진/낙뢰 등 고유 액션 메커니즘을 가짐.
+ * 9종 캐릭터 정의 (가라데 / 복싱 / 태권도 / 마법사 / 캥거루 / 호랑이 / 풍술사 엘레나 / 쿠노이치 하루카 / 파워복서 발키리아)
+ * 각 캐릭터는 고유 체형(archetype), 스탯, 기술명, 프레임 데이터, 투사체/돌진/낙뢰/스프라이트 등 고유 액션 메커니즘을 가짐.
  */
 
 export const CHARACTERS = [
@@ -397,6 +397,234 @@ export const CHARACTERS = [
         dmg: 38, range: 400, dur: 0.74, hitAt: 0.16, hitEnd: 0.62,
         knock: 155, superGain: 0, heavy: true, invincible: true, lunge: 540,
         superKind: "feralRampage", sfx: "superRoar"
+      }
+    }
+  },
+  {
+    id: "elena",
+    name: "엘레나 (풍술사)",
+    shortName: "엘레나",
+    style: "풍술 부채",
+    archetype: "sprite",
+    sprite: {
+      key: "elena",
+      idleSrc: "./assets/fighters/elena_idle.png?v=5.2.0",
+      attackSrc: "./assets/fighters/elena_attack.png?v=5.2.0",
+      height: 178,
+      idleOffsetX: 24,
+      attackOffsetX: 46,
+      attackScale: 1.05,
+      vfxStyle: "jadeWind"
+    },
+    emoji: "🪭",
+    tagline: "황금 부채와 비취 태풍 · 우아한 원근거리 풍술 무도가",
+    stats: { power: 4, speed: 5, range: 5 },
+    maxHp: 176,
+    moveSpeed: 242,
+    dodgeSpeed: 770,
+    dodgeDur: 0.23,
+    dodgeStyle: "windStep",
+    jumpVel: -815,
+    gravity: 2240,
+    palette: {
+      primary: "#10ac84",
+      secondary: "#0b6e4f",
+      accent: "#f7c948",
+      glove: "#1dd1a1",
+      skin: "#f3c7a1",
+      hair: "#eef3f8",
+      energy: "#1dd1a1",
+      superColor: "#00f5d4"
+    },
+    altPalette: {
+      primary: "#e84393",
+      secondary: "#6c2352",
+      accent: "#ffd32a",
+      glove: "#fd79a8",
+      skin: "#f3c7a1",
+      hair: "#ffeaa7",
+      energy: "#fd79a8",
+      superColor: "#ff9ff3"
+    },
+    moves: {
+      jab: {
+        name: "비취 부채 베기",
+        shortLabel: "부채베기",
+        dmg: 7, range: 154, dur: 0.20, hitAt: 0.06, hitEnd: 0.14,
+        knock: 36, superGain: 10, heavy: false, lunge: 235, sfx: "windSlash"
+      },
+      kick: {
+        name: "청풍 선풍참",
+        shortLabel: "선풍참",
+        dmg: 15, range: 194, dur: 0.34, hitAt: 0.11, hitEnd: 0.23,
+        knock: 88, superGain: 16, heavy: true, lunge: 325, sfx: "spinKick"
+      },
+      hadoken: {
+        name: "비취 풍진파",
+        shortLabel: "풍진파",
+        dmg: 12, range: 0, dur: 0.34, hitAt: 0.12, hitEnd: 0.18,
+        knock: 56, superGain: 12, heavy: false,
+        projectile: { kind: "jadeFanWave", speed: 760, radius: 30, color: "#1dd1a1" },
+        sfx: "windSlash"
+      },
+      super: {
+        name: "천풍 비취난무",
+        shortLabel: "비취난무",
+        dmg: 36, range: 410, dur: 0.74, hitAt: 0.18, hitEnd: 0.62,
+        knock: 148, superGain: 0, heavy: true, invincible: true, lunge: 430,
+        superKind: "jadeTempest", sfx: "superWind"
+      }
+    }
+  },
+  {
+    id: "haruka",
+    name: "하루카 (쿠노이치)",
+    shortName: "하루카",
+    style: "닌자술",
+    archetype: "sprite",
+    sprite: {
+      key: "haruka",
+      idleSrc: "./assets/fighters/haruka_idle.png?v=5.2.0",
+      attackSrc: "./assets/fighters/haruka_attack.png?v=5.2.0",
+      height: 172,
+      idleOffsetX: -8,
+      attackOffsetX: 16,
+      attackScale: 1.04,
+      vfxStyle: "shadowKunai"
+    },
+    emoji: "🥷",
+    tagline: "초고속 닌자 돌격과 쿠나이 연사 · 자홍 잔상 암살자",
+    stats: { power: 4, speed: 5, range: 4 },
+    maxHp: 168,
+    moveSpeed: 268,
+    dodgeSpeed: 845,
+    dodgeDur: 0.20,
+    dodgeStyle: "shadowBlink",
+    jumpVel: -855,
+    gravity: 2260,
+    palette: {
+      primary: "#5f27cd",
+      secondary: "#2c1654",
+      accent: "#ee5253",
+      glove: "#ff4757",
+      skin: "#eab68d",
+      hair: "#7a2c1c",
+      energy: "#ff4757",
+      superColor: "#a55eea"
+    },
+    altPalette: {
+      primary: "#006266",
+      secondary: "#0a2a36",
+      accent: "#00d2d3",
+      glove: "#18dcff",
+      skin: "#eab68d",
+      hair: "#2d3436",
+      energy: "#18dcff",
+      superColor: "#00f5ff"
+    },
+    moves: {
+      jab: {
+        name: "쿠나이 연격",
+        shortLabel: "쿠나이",
+        dmg: 8, range: 144, dur: 0.17, hitAt: 0.05, hitEnd: 0.13,
+        knock: 30, superGain: 11, heavy: false, lunge: 295, multiHit: 2, sfx: "clawSlash"
+      },
+      kick: {
+        name: "홍련 질풍돌격",
+        shortLabel: "질풍돌격",
+        dmg: 15, range: 196, dur: 0.31, hitAt: 0.10, hitEnd: 0.22,
+        knock: 88, superGain: 17, heavy: true, lunge: 470, sfx: "spinKick"
+      },
+      hadoken: {
+        name: "수리검 쿠나이 투척",
+        shortLabel: "쿠나이투척",
+        dmg: 11, range: 0, dur: 0.30, hitAt: 0.10, hitEnd: 0.16,
+        knock: 48, superGain: 12, heavy: false,
+        projectile: { kind: "kunai", speed: 845, radius: 22, color: "#ff4757" },
+        sfx: "whoosh"
+      },
+      super: {
+        name: "비술·자홍 섬광난무",
+        shortLabel: "섬광난무",
+        dmg: 37, range: 410, dur: 0.72, hitAt: 0.15, hitEnd: 0.60,
+        knock: 150, superGain: 0, heavy: true, invincible: true, lunge: 540,
+        superKind: "shadowSlash", sfx: "superRush"
+      }
+    }
+  },
+  {
+    id: "valkyria",
+    name: "발키리아 (복서)",
+    shortName: "발키리아",
+    style: "파워 복싱",
+    archetype: "sprite",
+    sprite: {
+      key: "valkyria",
+      idleSrc: "./assets/fighters/valkyria_idle.png?v=5.2.0",
+      attackSrc: "./assets/fighters/valkyria_attack.png?v=5.2.0",
+      height: 176,
+      idleOffsetX: 4,
+      attackOffsetX: 50,
+      attackScale: 1.04,
+      vfxStyle: "goldenShock"
+    },
+    emoji: "🏆",
+    tagline: "황금 충격파 스트레이트 · 강철 맷집 헤비급 여왕",
+    stats: { power: 5, speed: 4, range: 3 },
+    maxHp: 195,
+    moveSpeed: 228,
+    dodgeSpeed: 725,
+    dodgeDur: 0.24,
+    dodgeStyle: "weave",
+    jumpVel: -735,
+    gravity: 2380,
+    palette: {
+      primary: "#c0392b",
+      secondary: "#f5f7fb",
+      accent: "#ffd32a",
+      glove: "#e84118",
+      skin: "#e3a677",
+      hair: "#f7c948",
+      energy: "#ffd32a",
+      superColor: "#ffa502"
+    },
+    altPalette: {
+      primary: "#1e3799",
+      secondary: "#f5f7fb",
+      accent: "#00d2d3",
+      glove: "#0984e3",
+      skin: "#e3a677",
+      hair: "#dfe6e9",
+      energy: "#70a1ff",
+      superColor: "#18dcff"
+    },
+    moves: {
+      jab: {
+        name: "발키리 스트레이트",
+        shortLabel: "스트레이트",
+        dmg: 8, range: 138, dur: 0.19, hitAt: 0.06, hitEnd: 0.14,
+        knock: 34, superGain: 11, heavy: false, lunge: 270, sfx: "punchFast"
+      },
+      kick: {
+        name: "황금 크러시 훅",
+        shortLabel: "크러시훅",
+        dmg: 17, range: 164, dur: 0.33, hitAt: 0.11, hitEnd: 0.22,
+        knock: 102, superGain: 17, heavy: true, lunge: 350, sfx: "punchHeavy"
+      },
+      hadoken: {
+        name: "골든 쇼크 펀치",
+        shortLabel: "쇼크펀치",
+        dmg: 13, range: 195, dur: 0.34, hitAt: 0.10, hitEnd: 0.23,
+        knock: 78, superGain: 14, heavy: true, lunge: 470,
+        projectile: { kind: "goldShock", speed: 690, radius: 28, color: "#ffd32a", maxDist: 360 },
+        sfx: "punchHeavy"
+      },
+      super: {
+        name: "발할라 메가 브레이커",
+        shortLabel: "메가브레이커",
+        dmg: 39, range: 300, dur: 0.74, hitAt: 0.16, hitEnd: 0.62,
+        knock: 162, superGain: 0, heavy: true, invincible: true, lunge: 480,
+        superKind: "valkyrieRush", sfx: "superRush"
       }
     }
   }

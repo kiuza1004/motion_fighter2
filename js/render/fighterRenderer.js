@@ -1,16 +1,67 @@
 /**
- * MOTION FIGHTER 2 — 고품질 아케이드 2D 격투 캐릭터 렌더러 (v5.1.0, 오리지널 6종)
+ * MOTION FIGHTER 2 — 고품질 아케이드 2D 격투 캐릭터 렌더러 (v5.2.0, 오리지널 6종 + 아케이드 스프라이트 3종 = 총 9종)
  * - 척추 연동 Forward Kinematics + 클램프 2-Bone IK (어깨/머리 이탈 및 팔다리 고무줄 늘어남 완벽 제거)
  * - 이음새 없는 통합 관절 외곽선(Zero-Seam Articulated Limbs) + 3톤 셀 셰이딩 + 안쪽 관절 주름
+ * - 아케이드 픽셀아트 스프라이트 캐릭터 지원(엘레나 / 하루카 / 발키리아) + 프로시저럴 호흡·돌진·잔상·히트플래시
  * - 선딜·임팩트·회수 타격감 곡선 + 모션 스미어 잔상 + 2x HiDPI 오프스크린 스프라이트 캐싱(60fps)
- * - 가라데(류) / 복싱(아이언) / 태권도(태양) / 마법사(아르카나) / 캥거루(루) / 호랑이(호령)
  */
 
-import { getCharacterById } from "../config/characters.js?v=5.1.0";
+import { getCharacterById } from "../config/characters.js?v=5.2.0";
 
 const _shadeCache = new Map();
 const _spriteCache = new Map();
+const _imgSheetCache = new Map();
+const _imgLoadListeners = new Set();
 const INK = "#141722";
+
+export function onSpriteAssetLoad(fn) {
+  _imgLoadListeners.add(fn);
+  return () => _imgLoadListeners.delete(fn);
+}
+
+function getSpriteAsset(src, altTintColor = null) {
+  if (typeof Image === "undefined" || !src) return null;
+  let entry = _imgSheetCache.get(src);
+  if (!entry) {
+    entry = { img: new Image(), ready: false, flashCanvas: null, altMap: new Map() };
+    entry.img.onload = () => {
+      entry.ready = true;
+      // Pre-bake crisp white hit-flash silhouette once on load (zero per-frame overhead)
+      if (typeof document !== "undefined") {
+        const fc = document.createElement("canvas");
+        fc.width = entry.img.naturalWidth;
+        fc.height = entry.img.naturalHeight;
+        const fctx = fc.getContext("2d");
+        fctx.drawImage(entry.img, 0, 0);
+        fctx.globalCompositeOperation = "source-in";
+        fctx.fillStyle = "#ffffff";
+        fctx.fillRect(0, 0, fc.width, fc.height);
+        entry.flashCanvas = fc;
+      }
+      for (const cb of [..._imgLoadListeners]) {
+        try { cb(src); } catch {}
+      }
+    };
+    entry.img.src = src;
+    _imgSheetCache.set(src, entry);
+  }
+  if (!entry.ready) return null;
+
+  if (altTintColor && typeof document !== "undefined" && !entry.altMap.has(altTintColor)) {
+    const ac = document.createElement("canvas");
+    ac.width = entry.img.naturalWidth;
+    ac.height = entry.img.naturalHeight;
+    const actx = ac.getContext("2d");
+    actx.drawImage(entry.img, 0, 0);
+    actx.globalCompositeOperation = "source-atop";
+    actx.fillStyle = altTintColor;
+    actx.globalAlpha = 0.28;
+    actx.fillRect(0, 0, ac.width, ac.height);
+    actx.globalAlpha = 1;
+    entry.altMap.set(altTintColor, ac);
+  }
+  return entry;
+}
 
 /**
  * Offscreen 2x Sprite Atlas Helper:
@@ -896,6 +947,9 @@ export function drawFighterCharacter(ctx, f, timeSec) {
   }
 
   switch (charDef.archetype) {
+    case "sprite":
+      drawSpriteFighter(ctx, f, charDef, pal, timeSec);
+      break;
     case "boxing":
       drawBoxer(ctx, f, pal, timeSec);
       break;
@@ -2456,6 +2510,183 @@ function drawTigerPaw(ctx, x, y, color, showClaws, angle = 0) {
 }
 
 /* =========================================================================
+ * 7. ARCADE PIXEL-ART SPRITE FIGHTERS (엘레나 / 하루카 / 발키리아)
+ *    - 누끼 보정 완료된 고선명 PNG(idle + attack) 기반
+ *    - 호흡 스쿼시/스트레치, 공격 선딜·돌진·기울기, 잔상 회피, 화이트 히트플래시, 전용 VFX
+ * ========================================================================= */
+function drawSpriteFighter(ctx, f, charDef, pal, timeSec) {
+  const sp = charDef.sprite;
+  if (!sp) return;
+
+  const altTint = f.useAltPalette ? pal.primary : null;
+  const idleEntry = getSpriteAsset(sp.idleSrc, altTint);
+  const atkEntry = getSpriteAsset(sp.attackSrc, altTint);
+
+  const p = f.stateProgress || 0;
+  const breath = Math.sin(timeSec * 5.2 + (f.slotIndex || 0));
+  const useAttackPose = f.state === "Attack" && p > 0.11 && p < 0.88;
+  const activeEntry = (useAttackPose && atkEntry) ? atkEntry : idleEntry;
+
+  if (!activeEntry) {
+    // Clean minimal silhouette placeholder while PNG loads (first ~50ms)
+    ctx.fillStyle = pal.primary;
+    ctx.beginPath();
+    ctx.ellipse(0, -82, 24, 58, 0, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+
+  const baseH = sp.height || 176;
+  const drawSrc = (f.useAltPalette && altTint && activeEntry.altMap.get(altTint)) || activeEntry.img;
+  const natW = activeEntry.img.naturalWidth || 300;
+  const natH = activeEntry.img.naturalHeight || 360;
+  const aspect = natW / natH;
+
+  let sx = 1;
+  let sy = 1;
+  let tx = useAttackPose ? (sp.attackOffsetX || 0) : (sp.idleOffsetX || 0);
+  let ty = 0;
+  let rot = 0;
+  let drawAfterimage = false;
+
+  if (f.state === "Idle") {
+    sy = 1 + breath * 0.022;
+    sx = 1 - breath * 0.014;
+    tx += Math.cos(timeSec * 2.6 + (f.slotIndex || 0)) * 2.0;
+  } else if (f.state === "Attack") {
+    const ext = windupSnap(p, 0.12, 0.26, 0.66);
+    const scaleBoost = sp.attackScale || 1.04;
+    if (f.moveType === "jab") {
+      tx += 16 * ext;
+      sx = scaleBoost + 0.04 * Math.max(0, ext);
+      sy = scaleBoost - 0.02 * Math.max(0, ext);
+      rot = 0.05 * ext;
+    } else if (f.moveType === "kick") {
+      tx += 26 * ext;
+      ty -= 12 * Math.max(0, Math.sin(p * Math.PI));
+      sx = scaleBoost + 0.06 * Math.max(0, ext);
+      sy = scaleBoost + 0.02 * Math.max(0, ext);
+      rot = 0.09 * ext;
+      drawAfterimage = ext > 0.35;
+    } else if (f.moveType === "hadoken") {
+      tx += 18 * ext;
+      sx = scaleBoost + 0.04 * Math.max(0, ext);
+      sy = scaleBoost;
+      rot = 0.04 * ext;
+    } else if (f.moveType === "super") {
+      tx += 30 * Math.max(0, ext);
+      ty -= 10 * Math.sin(p * Math.PI);
+      sx = scaleBoost + 0.08 * Math.max(0, ext);
+      sy = scaleBoost + 0.05 * Math.max(0, ext);
+      rot = 0.08 * Math.max(0, ext);
+      drawAfterimage = p > 0.16 && p < 0.86;
+    }
+  } else if (f.state === "Guard") {
+    tx -= 6;
+    sx = 1.04;
+    sy = 0.94;
+    rot = -0.07;
+  } else if (f.state === "Dodge") {
+    const d = (f.dodgeDir || 1) * (f.facing || 1);
+    tx += d * 12;
+    ty -= 6 * Math.sin(p * Math.PI);
+    sx = 1.05;
+    sy = 0.95;
+    rot = d * 0.20;
+    drawAfterimage = true;
+  } else if (f.state === "Hitstun") {
+    tx -= 12 + Math.sin(timeSec * 70) * 3.5;
+    rot = -0.22;
+    sx = 0.96;
+    sy = 1.04;
+  } else if (f.state === "KO") {
+    ty = -14;
+    rot = -Math.PI * 0.46;
+  }
+
+  const drawH = baseH;
+  const drawW = drawH * aspect;
+
+  // Translucent speed afterimage for dashes, heavy kicks & supers
+  if (drawAfterimage) {
+    ctx.save();
+    ctx.globalAlpha = 0.32;
+    ctx.translate(tx - 24, ty);
+    ctx.rotate(rot);
+    ctx.scale(sx, sy);
+    ctx.drawImage(drawSrc, -drawW * 0.5, -drawH, drawW, drawH);
+    ctx.restore();
+  }
+
+  // Main Crisp Sprite Render (feet firmly anchored at y = 0!)
+  ctx.save();
+  ctx.translate(tx, ty);
+  ctx.rotate(rot);
+  ctx.scale(sx, sy);
+  ctx.drawImage(drawSrc, -drawW * 0.5, -drawH, drawW, drawH);
+
+  // Arcade white hit-flash / telegraph pulse using pre-baked silhouette
+  const isHitFlash = f.state === "Hitstun" && Math.sin(timeSec * 60) > 0;
+  const isTeleFlash = f.telegraphTimer > 0 && Math.sin(timeSec * 45) > 0;
+  if ((isHitFlash || isTeleFlash) && activeEntry.flashCanvas) {
+    ctx.globalAlpha = isHitFlash ? 0.72 : 0.42;
+    ctx.drawImage(activeEntry.flashCanvas, -drawW * 0.5, -drawH, drawW, drawH);
+  }
+  ctx.restore();
+
+  // Character-Specific Attack VFX overlays
+  if (f.state === "Attack" && p > 0.16 && p < 0.86) {
+    const style = sp.vfxStyle;
+    if (style === "jadeWind") {
+      if (f.moveType === "kick") {
+        drawMotionSmear(ctx, 42, -92, 86, -0.95, 0.55, "rgba(29, 209, 161, 0.72)", "#ffffff", 15);
+      } else if (f.moveType === "super") {
+        for (let i = 0; i < 5; i++) {
+          const y = -24 - i * 36;
+          const rx = 54 + i * 18 + Math.sin(timeSec * 28 + i) * 12;
+          ctx.strokeStyle = i % 2 === 0 ? "rgba(29, 209, 161, 0.88)" : "rgba(247, 201, 72, 0.85)";
+          ctx.lineWidth = 6.5;
+          ctx.beginPath(); ctx.ellipse(58, y, rx, 15, -0.06, 0, Math.PI * 2); ctx.stroke();
+        }
+      }
+    } else if (style === "shadowKunai") {
+      if (f.moveType === "jab" || f.moveType === "kick") {
+        ctx.save();
+        ctx.lineCap = "round";
+        ctx.strokeStyle = "rgba(165, 94, 234, 0.75)"; ctx.lineWidth = 7;
+        ctx.beginPath(); ctx.moveTo(10, -108); ctx.lineTo(132, -96); ctx.stroke();
+        ctx.strokeStyle = "#ff4757"; ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.moveTo(22, -94); ctx.lineTo(126, -90); ctx.stroke();
+        ctx.restore();
+      } else if (f.moveType === "super") {
+        ctx.save();
+        for (let i = 0; i < 4; i++) {
+          const sxp = 84 + i * 72;
+          const syp = -94 + (i % 2 === 0 ? -18 : 18);
+          ctx.beginPath();
+          ctx.moveTo(sxp - 44, syp - 44); ctx.lineTo(sxp + 44, syp + 44);
+          ctx.moveTo(sxp + 44, syp - 44); ctx.lineTo(sxp - 44, syp + 44);
+          ctx.strokeStyle = "rgba(165, 94, 234, 0.45)"; ctx.lineWidth = 15; ctx.stroke();
+          ctx.strokeStyle = "#ff4757"; ctx.lineWidth = 6; ctx.stroke();
+        }
+        ctx.restore();
+      }
+    } else if (style === "goldenShock") {
+      if (f.moveType === "kick") {
+        drawMotionSmear(ctx, 44, -104, 72, -1.1, 0.55, "rgba(255, 211, 42, 0.85)", "#ffffff", 16);
+      } else if (f.moveType === "super") {
+        for (let i = 0; i < 4; i++) {
+          const r = 36 + ((p * 260 + i * 48) % 150);
+          ctx.strokeStyle = `rgba(255, 211, 42, ${Math.max(0.15, 1 - r / 170).toFixed(2)})`;
+          ctx.lineWidth = 8;
+          ctx.beginPath(); ctx.arc(92, -104, r, -0.75, 0.75); ctx.stroke();
+        }
+      }
+    }
+  }
+}
+
+/* =========================================================================
  * CHARACTER-SPECIFIC PROJECTILE RENDERER (Pre-Baked 2x Offscreen Sprites!)
  * ========================================================================= */
 export function drawProjectile(ctx, p, timeSec) {
@@ -2506,6 +2737,46 @@ export function drawProjectile(ctx, p, timeSec) {
         sctx.lineWidth = 6 - i * 1.5;
         sctx.beginPath(); sctx.arc(-i * 14, 0, 34 - i * 5, -Math.PI * 0.45, Math.PI * 0.45); sctx.stroke();
       }
+    });
+  } else if (kind === "jadeFanWave") {
+    stampSprite(ctx, `proj_jade_${r}`, 108, 108, 54, 54, (sctx) => {
+      sctx.lineCap = "round";
+      sctx.beginPath(); sctx.arc(-16, 0, 38, -Math.PI * 0.44, Math.PI * 0.44);
+      sctx.strokeStyle = "rgba(29, 209, 161, 0.36)"; sctx.lineWidth = 18; sctx.stroke();
+      sctx.strokeStyle = "#1dd1a1"; sctx.lineWidth = 9; sctx.stroke();
+      sctx.strokeStyle = "#f7c948"; sctx.lineWidth = 3.5; sctx.stroke();
+      sctx.beginPath(); sctx.arc(-28, 0, 26, -Math.PI * 0.38, Math.PI * 0.38);
+      sctx.strokeStyle = "#ffffff"; sctx.lineWidth = 3; sctx.stroke();
+    });
+  } else if (kind === "kunai") {
+    stampSprite(ctx, "proj_kunai", 130, 56, 84, 28, (sctx) => {
+      // Blazing crimson-violet ninja ribbon trail
+      const tr = sctx.createLinearGradient(-76, 0, -6, 0);
+      tr.addColorStop(0, "rgba(165, 94, 234, 0)");
+      tr.addColorStop(0.55, "rgba(238, 82, 83, 0.78)");
+      tr.addColorStop(1, "#ff4757");
+      sctx.fillStyle = tr;
+      sctx.beginPath();
+      sctx.moveTo(-76, -3); sctx.lineTo(-8, -9); sctx.lineTo(-8, 9); sctx.lineTo(-76, 3);
+      sctx.closePath(); sctx.fill();
+      // Ring pommel
+      sctx.strokeStyle = "#dfe6e9"; sctx.lineWidth = 3;
+      sctx.beginPath(); sctx.arc(-14, 0, 5.5, 0, Math.PI * 2); sctx.stroke();
+      // Sharp steel kunai blade
+      sctx.fillStyle = "#ecf0f1"; sctx.strokeStyle = "#141722"; sctx.lineWidth = 1.8;
+      sctx.beginPath();
+      sctx.moveTo(-6, -2.5); sctx.lineTo(8, -8); sctx.lineTo(36, 0); sctx.lineTo(8, 8); sctx.lineTo(-6, 2.5);
+      sctx.closePath(); sctx.fill(); sctx.stroke();
+      sctx.strokeStyle = "#ffffff"; sctx.lineWidth = 1.5;
+      sctx.beginPath(); sctx.moveTo(8, -3); sctx.lineTo(30, 0); sctx.stroke();
+    });
+  } else if (kind === "goldShock") {
+    stampSprite(ctx, `proj_gshock_${r}`, 104, 104, 52, 52, (sctx) => {
+      sctx.lineCap = "round";
+      sctx.beginPath(); sctx.arc(-14, 0, 34, -Math.PI * 0.44, Math.PI * 0.44);
+      sctx.strokeStyle = "rgba(255, 165, 2, 0.42)"; sctx.lineWidth = 18; sctx.stroke();
+      sctx.strokeStyle = "#ffd32a"; sctx.lineWidth = 9; sctx.stroke();
+      sctx.strokeStyle = "#ffffff"; sctx.lineWidth = 3.8; sctx.stroke();
     });
   } else if (kind === "shockwave") {
     stampSprite(ctx, `proj_shock_${color}`, 72, 76, 36, 38, (sctx) => {

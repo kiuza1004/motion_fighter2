@@ -1,5 +1,5 @@
 /**
- * MOTION FIGHTER 2 — 캐릭터별 5종 연계 필살기 (총 30종) & 실시간 모션 체인 추적기 (v5.0.0)
+ * MOTION FIGHTER 2 — 캐릭터별 5종 연계 필살기 (총 45종) & 실시간 모션 체인 추적기 (v5.2.0)
  *
  * [5종 공통 연계 공식 — 모든 프리셋(한손/상반신/전신)·키보드·터치 버튼 공통 지원]
  *   1. 약 → 약 → 강     (jab, jab, kick)        : 고속 연타·돌진 필살기
@@ -355,6 +355,171 @@ export const CHARACTER_COMBOS = {
       baseMove: "super",
       dmg: 28, range: 380, dur: 0.46, hitAt: 0.10, hitEnd: 0.34, knock: 145, lunge: 580,
       color: "#ff4757", vfxKind: "beamBurst", sfx: "superRoar", superGain: 16
+    }
+  ],
+
+  elena: [
+    {
+      id: "elena_c1",
+      seq: ["jab", "jab", "kick"],
+      emoji: "🪭",
+      name: "비취 연풍참",
+      desc: "부채 2연격 직후 비취색 열풍으로 적을 쓸어버리는 3연참!",
+      baseMove: "kick",
+      dmg: 22, range: 215, dur: 0.40, hitAt: 0.09, hitEnd: 0.28, knock: 104, lunge: 390,
+      color: "#1dd1a1", vfxKind: "tornadoRush", sfx: "windSlash", superGain: 14
+    },
+    {
+      id: "elena_c2",
+      seq: ["jab", "kick", "hadoken"],
+      emoji: "🍃",
+      name: "쌍룡 풍진파",
+      desc: "황금 부채에서 초고속 비취 바람칼날 2연사!",
+      baseMove: "hadoken",
+      dmg: 21, range: 0, dur: 0.38, hitAt: 0.11, hitEnd: 0.20, knock: 88, lunge: 130,
+      color: "#00f5d4", vfxKind: "doubleProj",
+      projectile: { kind: "jadeFanWave", speed: 830, radius: 34, color: "#1dd1a1", count: 2 },
+      sfx: "windSlash", superGain: 14
+    },
+    {
+      id: "elena_c3",
+      seq: ["kick", "kick", "hadoken"],
+      emoji: "🌪️",
+      name: "태풍 와류진",
+      desc: "거대한 비취색 태풍 와류로 전방 전체를 휩쓰는 대지 강타!",
+      baseMove: "super",
+      dmg: 26, range: 370, dur: 0.48, hitAt: 0.13, hitEnd: 0.36, knock: 128, lunge: 310,
+      color: "#1dd1a1", vfxKind: "tornadoRush", sfx: "superWind", superGain: 15
+    },
+    {
+      id: "elena_c4",
+      seq: ["jump", "kick"],
+      emoji: "🕊️",
+      name: "비연 선풍격",
+      desc: "공중 도약 후 우아하게 급강하하며 베어내는 부채 강습!",
+      baseMove: "kick",
+      dmg: 21, range: 225, dur: 0.40, hitAt: 0.09, hitEnd: 0.28, knock: 102, lunge: 440,
+      color: "#f7c948", vfxKind: "risingWave", sfx: "spinKick", superGain: 13
+    },
+    {
+      id: "elena_c5",
+      seq: ["dodge", "jab", "hadoken"],
+      emoji: "✨",
+      name: "환영 질풍섬",
+      desc: "바람 스텝 회피 직후 적을 관통하는 황금 비취 일섬파!",
+      baseMove: "super",
+      dmg: 27, range: 410, dur: 0.46, hitAt: 0.11, hitEnd: 0.34, knock: 132, lunge: 360,
+      color: "#00f5d4", vfxKind: "beamBurst", sfx: "justGuard", superGain: 16
+    }
+  ],
+
+  haruka: [
+    {
+      id: "haruka_c1",
+      seq: ["jab", "jab", "kick"],
+      emoji: "🥷",
+      name: "영영 3연섬",
+      desc: "보라빛 잔상과 함께 3연속 쿠나이 난무 돌격!",
+      baseMove: "super",
+      dmg: 23, range: 210, dur: 0.38, hitAt: 0.08, hitEnd: 0.28, knock: 106, lunge: 470,
+      color: "#a55eea", vfxKind: "rushFlurry", sfx: "clawSlash", superGain: 15
+    },
+    {
+      id: "haruka_c2",
+      seq: ["jab", "kick", "hadoken"],
+      emoji: "🗡️",
+      name: "폭풍 쿠나이 난사",
+      desc: "초고속 홍련 쿠나이를 3연속 투척해 원거리 봉쇄!",
+      baseMove: "hadoken",
+      dmg: 21, range: 0, dur: 0.36, hitAt: 0.10, hitEnd: 0.20, knock: 82, lunge: 110,
+      color: "#ff4757", vfxKind: "doubleProj",
+      projectile: { kind: "kunai", speed: 920, radius: 24, color: "#ff4757", count: 3 },
+      sfx: "whoosh", superGain: 14
+    },
+    {
+      id: "haruka_c3",
+      seq: ["kick", "kick", "hadoken"],
+      emoji: "🔥",
+      name: "홍련 뇌격인",
+      desc: "붉은 스카프 섬광을 두르고 전방을 관통하는 비술 일격!",
+      baseMove: "super",
+      dmg: 26, range: 360, dur: 0.44, hitAt: 0.11, hitEnd: 0.32, knock: 126, lunge: 520,
+      color: "#ee5253", vfxKind: "beamBurst", sfx: "superRush", superGain: 15
+    },
+    {
+      id: "haruka_c4",
+      seq: ["jump", "kick"],
+      emoji: "🦅",
+      name: "비천 낙하참",
+      desc: "공중 도약에서 번개처럼 꽂아 넣는 쿠나이 급강하 돌격!",
+      baseMove: "kick",
+      dmg: 21, range: 230, dur: 0.38, hitAt: 0.08, hitEnd: 0.28, knock: 108, lunge: 510,
+      color: "#ff4757", vfxKind: "risingWave", sfx: "spinKick", superGain: 14
+    },
+    {
+      id: "haruka_c5",
+      seq: ["dodge", "jab", "hadoken"],
+      emoji: "🌑",
+      name: "분신 암습 일섬",
+      desc: "그림자 회피 직후 사각에서 베어 가르는 치명적 닌자 카운터!",
+      baseMove: "super",
+      dmg: 28, range: 390, dur: 0.44, hitAt: 0.10, hitEnd: 0.32, knock: 138, lunge: 560,
+      color: "#a55eea", vfxKind: "beamBurst", sfx: "justGuard", superGain: 16
+    }
+  ],
+
+  valkyria: [
+    {
+      id: "valk_c1",
+      seq: ["jab", "jab", "kick"],
+      emoji: "⚡",
+      name: "발키리 더블 브레이크",
+      desc: "강철 잽 연타 후 황금빛 폭발 스트레이트 피니시!",
+      baseMove: "super",
+      dmg: 25, range: 205, dur: 0.42, hitAt: 0.09, hitEnd: 0.30, knock: 118, lunge: 430,
+      color: "#ffd32a", vfxKind: "rushFlurry", sfx: "superRush", superGain: 15
+    },
+    {
+      id: "valk_c2",
+      seq: ["jab", "kick", "hadoken"],
+      emoji: "💥",
+      name: "골든 소닉 블래스트",
+      desc: "초압축 황금 충격파 2연속 발사!",
+      baseMove: "hadoken",
+      dmg: 22, range: 210, dur: 0.38, hitAt: 0.10, hitEnd: 0.24, knock: 102, lunge: 460,
+      color: "#ffd32a", vfxKind: "doubleProj",
+      projectile: { kind: "goldShock", speed: 790, radius: 32, color: "#ffd32a", count: 2, maxDist: 400 },
+      sfx: "punchHeavy", superGain: 14
+    },
+    {
+      id: "valk_c3",
+      seq: ["kick", "kick", "hadoken"],
+      emoji: "🏆",
+      name: "챔피언 그랜드 슬램",
+      desc: "헤비급 여왕의 모든 체중을 실어 링을 울리는 대지 강타!",
+      baseMove: "kick",
+      dmg: 28, range: 230, dur: 0.46, hitAt: 0.14, hitEnd: 0.32, knock: 146, lunge: 410,
+      color: "#ff9f43", vfxKind: "groundSlam", sfx: "hitHeavy", superGain: 15
+    },
+    {
+      id: "valk_c4",
+      seq: ["jump", "kick"],
+      emoji: "☄️",
+      name: "슈퍼맨 메테오 펀치",
+      desc: "공중 도약에서 전속력으로 꽂아 넣는 황금 강타 스트레이트!",
+      baseMove: "kick",
+      dmg: 23, range: 220, dur: 0.40, hitAt: 0.09, hitEnd: 0.28, knock: 122, lunge: 470,
+      color: "#ffd32a", vfxKind: "risingWave", sfx: "uppercut", superGain: 14
+    },
+    {
+      id: "valk_c5",
+      seq: ["dodge", "jab", "hadoken"],
+      emoji: "👑",
+      name: "발할라 카운터 크로스",
+      desc: "위빙 회피 직후 폭발하는 챔피언 황금 카운터 크로스!",
+      baseMove: "super",
+      dmg: 29, range: 340, dur: 0.46, hitAt: 0.11, hitEnd: 0.34, knock: 152, lunge: 490,
+      color: "#ffa502", vfxKind: "groundSlam", sfx: "justGuard", superGain: 16
     }
   ]
 };
