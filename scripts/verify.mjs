@@ -12,6 +12,7 @@ import { MOTION_ICONS, getMotionIconSvg } from "../js/ui/motionIcons.js";
 import { MotionDemoPlayer, DEMO_ORDER } from "../js/ui/motionDemoPlayer.js";
 import { MatchRecorder } from "../js/media/matchRecorder.js";
 import { NetworkManager } from "../js/net/networkManager.js";
+import { BgmEngine, BATTLE_BGM_THEMES, SCENE_BGM_TRACKS } from "../js/audio/bgmEngine.js";
 
 const root = process.cwd();
 
@@ -568,5 +569,42 @@ for (const tab of ["basic", "chars", "motion", "multi", "record"]) {
   assert(html.includes(`data-gpanel="${tab}"`), `Manual panel missing: ${tab}`);
 }
 console.log("   OK (Recorder, Close-Up Zoom, Speed, Training, Spectator, 5-Tab Manual all verified!)");
+
+console.log("9) Verifying v4.4.0 Original Multi-Section Procedural BGM Engine (6 Battle Themes + 5 Scene Tracks)...");
+assert.strictEqual(BATTLE_BGM_THEMES.length, 6, "Must have 6 distinct battle themes");
+assert.deepStrictEqual(Object.keys(SCENE_BGM_TRACKS), ["title", "select", "training", "victory", "defeat"]);
+// Verify every battle theme has distinct 4-section A/B/C/D structure
+for (const tr of BATTLE_BGM_THEMES) {
+  for (const s of ["A", "B", "C", "D"]) {
+    assert(tr.sections[s]?.chords?.length === 4, `Theme ${tr.id} section ${s} must have 4 chords`);
+    assert(tr.sections[s]?.lead?.length === 16, `Theme ${tr.id} section ${s} must have 16-step melody`);
+  }
+}
+const mockParam = () => ({ value: 0.2, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {} });
+const mockAudioCtx = {
+  currentTime: 0,
+  state: "running",
+  destination: {},
+  createGain: () => ({ gain: mockParam(), connect() {} }),
+  createOscillator: () => ({ type: "sine", frequency: mockParam(), connect() {}, start() {}, stop() {} }),
+  createBiquadFilter: () => ({ type: "lowpass", frequency: mockParam(), Q: { value: 1 }, connect() {} }),
+  createBufferSource: () => ({ buffer: null, connect() {}, start() {} })
+};
+const mockAudioSound = { ctx: mockAudioCtx, _masterGain: {}, _sharedNoise: {}, unlock() {} };
+const bgm = new BgmEngine(mockAudioSound);
+bgm._ensureNodes();
+const seenSections = new Set();
+for (let step = 0; step < 256; step++) {
+  const info = bgm.scheduleStep(BATTLE_BGM_THEMES[0], step, step * 0.11);
+  seenSections.add(info.section);
+}
+assert.deepStrictEqual([...seenSections].sort(), ["A", "B", "C", "D"], "16-bar cycle must progress through all 4 musical sections A->B->C->D");
+const cycledModes = new Set();
+for (let i = 0; i < 8; i++) cycledModes.add(bgm.cycleBattleTheme().mode);
+assert.strictEqual(cycledModes.size, 8, "cycleBattleTheme must cycle across auto, shuffle, and all 6 battle themes");
+bgm.setClimax(true);
+assert.strictEqual(bgm.climaxMode, true);
+bgm.stop();
+console.log("   OK (6 diverse 4-section battle themes, 5 situation tracks, climax boost, theme cycler verified!)");
 
 console.log("ALL VERIFICATION CHECKS PASSED!");

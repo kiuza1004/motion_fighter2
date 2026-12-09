@@ -6,16 +6,17 @@
  * - 2~4인 WebRTC P2P 멀티플레이 로비 및 30Hz 상태 동기화
  */
 
-import { CHARACTERS, getCharacterById } from "./config/characters.js?v=4.3.1";
-import { STAGES, getStageById } from "./config/stages.js?v=4.3.1";
-import { SoundEngine } from "./audio/soundEngine.js?v=4.3.1";
-import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=4.3.1";
-import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=4.3.1";
-import { BattleEngine } from "./engine/battleEngine.js?v=4.3.1";
-import { NetworkManager } from "./net/networkManager.js?v=4.3.1";
-import { getMotionIconSvg } from "./ui/motionIcons.js?v=4.3.1";
-import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=4.3.1";
-import { MatchRecorder } from "./media/matchRecorder.js?v=4.3.1";
+import { CHARACTERS, getCharacterById } from "./config/characters.js?v=4.4.0";
+import { STAGES, getStageById } from "./config/stages.js?v=4.4.0";
+import { SoundEngine } from "./audio/soundEngine.js?v=4.4.0";
+import { BgmEngine } from "./audio/bgmEngine.js?v=4.4.0";
+import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=4.4.0";
+import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=4.4.0";
+import { BattleEngine } from "./engine/battleEngine.js?v=4.4.0";
+import { NetworkManager } from "./net/networkManager.js?v=4.4.0";
+import { getMotionIconSvg } from "./ui/motionIcons.js?v=4.4.0";
+import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=4.4.0";
+import { MatchRecorder } from "./media/matchRecorder.js?v=4.4.0";
 
 const MODE_DESCRIPTIONS = {
   hybrid: "전면 카메라 모션 인식 + 하단 아케이드 버튼 동시 작동 (급박한 순간 비상 터치 지원)",
@@ -72,6 +73,7 @@ const app = {
   lastMatchConfig: null,
 
   sound: new SoundEngine(),
+  bgm: null,
   vision: new VisionManager(),
   net: new NetworkManager(),
   recorder: null,
@@ -111,6 +113,27 @@ function resetFitnessStats() {
   app.fitness.kcal = 0;
   app.fitness.lastSquatMs = 0;
   updateFitnessHud();
+}
+
+function updateBgmUI() {
+  if (!app.bgm) return;
+  const hudBtn = document.getElementById("btn-bgm-theme");
+  const titleBtn = document.getElementById("btn-title-bgm");
+  const pauseToggle = document.getElementById("btn-pause-bgm-toggle");
+  const pauseTheme = document.getElementById("btn-pause-bgm-theme");
+  if (hudBtn) {
+    hudBtn.textContent = app.bgm.getCurrentBattleButtonLabel();
+    hudBtn.classList.toggle("active-toggle", app.bgm.enabled);
+  }
+  if (titleBtn) {
+    titleBtn.textContent = app.bgm.enabled ? "🎵 BGM ON" : "🔇 BGM OFF";
+  }
+  if (pauseToggle) {
+    pauseToggle.textContent = app.bgm.enabled ? "🎶 BGM: ON" : "🔇 BGM: OFF";
+  }
+  if (pauseTheme) {
+    pauseTheme.textContent = `🎵 ${app.bgm.currentTrack?.shortName || "테마 변경"}`;
+  }
 }
 
 function updateArenaStatusBarVisibility() {
@@ -572,6 +595,17 @@ function renderBattleHUD({ isTraining, roundTimer, fighters, localFighter, train
       hudDom.supBtn.classList.toggle("ready", ready);
     }
   }
+
+  // Dynamic Low-HP Climax BGM boost (+7% tempo & intense drums when any fighter drops <= 30% HP!)
+  if (app.bgm && !isTraining && fighters.length > 0) {
+    let minRatio = 1;
+    for (const f of fighters) {
+      if (f.state !== "KO" && f.maxHp > 0) {
+        minRatio = Math.min(minRatio, f.hp / f.maxHp);
+      }
+    }
+    app.bgm.setClimax(minRatio <= 0.30);
+  }
 }
 
 /* =========================================================================
@@ -783,6 +817,16 @@ function launchBattle(config) {
   }
   updateArenaStatusBarVisibility();
 
+  // Situation-matched BGM: Lo-Fi Dojo for training (unless user pinned a battle theme), 6 diverse battle themes for fights!
+  if (app.bgm) {
+    if (isTrain && app.bgm.battleThemeMode === "auto") {
+      app.bgm.playScene("training");
+    } else {
+      app.bgm.playBattle(config.stageId, true);
+    }
+    updateBgmUI();
+  }
+
   // Auto-start match recording for regular battles (not training unless manually clicked)
   if (app.recorder) {
     app.recorder.stop().then(() => {
@@ -809,11 +853,19 @@ async function switchScreen(target) {
     app.battle.running = false;
     app.vision.stopCameraCompletely();
     if (target === "title") app.net.disconnect();
+    if (app.bgm) {
+      app.bgm.playScene(target === "select" ? "select" : "title");
+      updateBgmUI();
+    }
   } else if (target === "test") {
     app.battle.running = false;
     app.dummy.setCharacter(app.selectedCharId);
     updateActionButtonLabels();
     updateTiltMeterZones();
+    if (app.bgm) {
+      app.bgm.playScene("select");
+      updateBgmUI();
+    }
     await app.vision.startCamera(
       document.getElementById("test-video"),
       document.getElementById("test-overlay-canvas")
@@ -942,6 +994,10 @@ async function showResultModal(res) {
   }
 
   document.getElementById("result-modal").classList.add("show");
+  if (app.bgm) {
+    app.bgm.playScene(res.localWon ? "victory" : "defeat");
+    updateBgmUI();
+  }
 }
 
 // Preset buttons across Title / Test / Game HUD
@@ -981,6 +1037,12 @@ document.getElementById("btn-open-guide").addEventListener("click", () => {
   app.sound.unlock();
   app.prevScreenBeforeGuide = "title";
   switchScreen("guide");
+});
+document.getElementById("btn-title-bgm").addEventListener("click", () => {
+  app.sound.unlock();
+  app.bgm.toggleEnabled();
+  if (app.bgm.enabled && !app.bgm.currentTrack) app.bgm.playScene("title");
+  updateBgmUI();
 });
 
 // Guide / Manual Screen Bindings
@@ -1261,9 +1323,26 @@ document.getElementById("btn-perf-toggle").addEventListener("click", (e) => {
 document.getElementById("btn-stand-hud").addEventListener("click", () => {
   setStandHud(!app.standHud);
 });
+function handleCycleBattleBgm() {
+  app.sound.unlock();
+  if (!app.bgm.enabled) app.bgm.setEnabled(true);
+  const info = app.bgm.cycleBattleTheme();
+  updateBgmUI();
+  if (app.currentScreen === "game" && app.battle) {
+    app.battle.addFloatingText(app.battle.arenaW / 2, 130, `🎵 ${info.trackName}`, "#00d2d3", 24);
+  }
+}
+document.getElementById("btn-bgm-theme").addEventListener("click", handleCycleBattleBgm);
+document.getElementById("btn-pause-bgm-theme").addEventListener("click", handleCycleBattleBgm);
+document.getElementById("btn-pause-bgm-toggle").addEventListener("click", () => {
+  app.sound.unlock();
+  app.bgm.toggleEnabled();
+  updateBgmUI();
+});
 document.getElementById("btn-mute").addEventListener("click", (e) => {
   app.sound.unlock();
   const muted = app.sound.toggleMute();
+  app.bgm?.setMuted(muted);
   e.currentTarget.textContent = muted ? "🔇" : "🔊";
 });
 document.getElementById("btn-hud-test").addEventListener("click", () => {
@@ -1477,7 +1556,8 @@ function mainLoop(nowMs) {
   requestAnimationFrame(mainLoop);
 }
 
-// Guard against TDZ: initialize BattleEngine after all helpers are declared
+// Guard against TDZ: initialize BattleEngine & BgmEngine after all helpers are declared
+app.bgm = new BgmEngine(app.sound);
 app.battle = new BattleEngine(
   document.getElementById("game-canvas"),
   app.sound,
@@ -1486,9 +1566,26 @@ app.battle = new BattleEngine(
 );
 app.recorder = new MatchRecorder(document.getElementById("game-canvas"), app.sound);
 
+// Unlock Web Audio & start Title BGM smoothly on first user interaction (browser autoplay compliance)
+const unlockAudioOnce = () => {
+  app.sound.unlock();
+  if (app.bgm && app.bgm.enabled && !app.bgm.currentTrack) {
+    app.bgm.playScene(app.currentScreen === "select" || app.currentScreen === "test" ? "select" : "title");
+    updateBgmUI();
+  }
+};
+window.addEventListener("pointerdown", unlockAudioOnce, { once: true });
+window.addEventListener("keydown", unlockAudioOnce, { once: true });
+document.addEventListener("visibilitychange", () => {
+  if (!app.bgm) return;
+  if (document.hidden) app.bgm.setMuted(true);
+  else app.bgm.setMuted(app.sound.muted);
+});
+
 // Initialize
 buildSelectUI();
 updateActionButtonLabels();
 updateTiltMeterZones();
+updateBgmUI();
 setCapturePreset(app.capturePreset);
 requestAnimationFrame(mainLoop);
