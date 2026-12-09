@@ -6,16 +6,16 @@
  * - 2~4인 WebRTC P2P 멀티플레이 로비 및 30Hz 상태 동기화
  */
 
-import { CHARACTERS, getCharacterById } from "./config/characters.js?v=4.3.0";
-import { STAGES, getStageById } from "./config/stages.js?v=4.3.0";
-import { SoundEngine } from "./audio/soundEngine.js?v=4.3.0";
-import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=4.3.0";
-import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=4.3.0";
-import { BattleEngine } from "./engine/battleEngine.js?v=4.3.0";
-import { NetworkManager } from "./net/networkManager.js?v=4.3.0";
-import { getMotionIconSvg } from "./ui/motionIcons.js?v=4.3.0";
-import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=4.3.0";
-import { MatchRecorder } from "./media/matchRecorder.js?v=4.3.0";
+import { CHARACTERS, getCharacterById } from "./config/characters.js?v=4.3.1";
+import { STAGES, getStageById } from "./config/stages.js?v=4.3.1";
+import { SoundEngine } from "./audio/soundEngine.js?v=4.3.1";
+import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=4.3.1";
+import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=4.3.1";
+import { BattleEngine } from "./engine/battleEngine.js?v=4.3.1";
+import { NetworkManager } from "./net/networkManager.js?v=4.3.1";
+import { getMotionIconSvg } from "./ui/motionIcons.js?v=4.3.1";
+import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=4.3.1";
+import { MatchRecorder } from "./media/matchRecorder.js?v=4.3.1";
 
 const MODE_DESCRIPTIONS = {
   hybrid: "전면 카메라 모션 인식 + 하단 아케이드 버튼 동시 작동 (급박한 순간 비상 터치 지원)",
@@ -111,6 +111,15 @@ function resetFitnessStats() {
   app.fitness.kcal = 0;
   app.fitness.lastSquatMs = 0;
   updateFitnessHud();
+}
+
+function updateArenaStatusBarVisibility() {
+  const bar = document.getElementById("arena-status-bar");
+  const pipBox = document.getElementById("pip-box");
+  const perfHud = document.getElementById("perf-hud");
+  if (!bar) return;
+  const bothHidden = pipBox.classList.contains("hidden") && perfHud.classList.contains("hidden");
+  bar.classList.toggle("hidden", bothHidden);
 }
 
 function updateFitnessHud() {
@@ -330,6 +339,7 @@ function setControlMode(mode) {
   const pipBox = document.getElementById("pip-box");
   touchControls.classList.toggle("hidden", mode === "motion");
   pipBox.classList.toggle("hidden", mode === "button");
+  updateArenaStatusBarVisibility();
   updateFitnessHud();
 
   if (app.currentScreen === "game") {
@@ -771,6 +781,7 @@ function launchBattle(config) {
     app.vision.stopCameraCompletely();
     document.getElementById("pip-box").classList.add("hidden");
   }
+  updateArenaStatusBarVisibility();
 
   // Auto-start match recording for regular battles (not training unless manually clicked)
   if (app.recorder) {
@@ -1245,6 +1256,7 @@ document.getElementById("btn-perf-toggle").addEventListener("click", (e) => {
   app.showPerfHud = !app.showPerfHud;
   document.getElementById("perf-hud").classList.toggle("hidden", !app.showPerfHud);
   e.currentTarget.classList.toggle("active-toggle", app.showPerfHud);
+  updateArenaStatusBarVisibility();
 });
 document.getElementById("btn-stand-hud").addEventListener("click", () => {
   setStandHud(!app.standHud);
@@ -1447,8 +1459,15 @@ function mainLoop(nowMs) {
 
       if (app.showPerfHud && perfState.el) {
         const vp = app.vision.getPerfStats();
-        const aiText = app.controlMode === "button" ? "OFF" : `${Math.round(vp.aiMs)}ms (${vp.delegate})`;
-        perfState.el.textContent = `${fps} FPS · 렌더 ${avgRender.toFixed(1)}ms · AI ${aiText} · DPR ${app.battle.dprCap}`;
+        const isNarrow = window.innerWidth <= 640;
+        if (isNarrow) {
+          perfState.el.textContent = app.controlMode === "button"
+            ? `${fps} FPS`
+            : `${fps}FPS·AI ${Math.round(vp.aiMs)}ms`;
+        } else {
+          const aiText = app.controlMode === "button" ? "OFF" : `${Math.round(vp.aiMs)}ms (${vp.delegate})`;
+          perfState.el.textContent = `${fps} FPS · 렌더 ${avgRender.toFixed(1)}ms · AI ${aiText} · DPR ${app.battle.dprCap}`;
+        }
         perfState.el.classList.toggle("warn", fps < 54 && fps >= 40);
         perfState.el.classList.toggle("crit", fps < 40);
       }

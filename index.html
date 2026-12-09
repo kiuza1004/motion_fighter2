@@ -6,8 +6,8 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <title>MOTION FIGHTER 2 (v4.3.0) — 전신 피트니스 격투 & 2~4인 멀티</title>
-  <link rel="stylesheet" href="./styles/main.css?v=4.3.0" />
+  <title>MOTION FIGHTER 2 (v4.3.1) — 전신 피트니스 격투 & 2~4인 멀티</title>
+  <link rel="stylesheet" href="./styles/main.css?v=4.3.1" />
   <!-- PeerJS 1.5.4 (무료 공용 WebRTC P2P 시그널링, 하위 호환성 우수) -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
 </head>
@@ -16,7 +16,7 @@
   <!-- ==================== 1. MAIN TITLE SCREEN ==================== -->
   <section id="title-screen" class="screen active">
     <div class="title-card">
-      <span class="logo-badge">MOTION FIGHTER 2 · v4.3.0 · 전신 피트니스 · 녹화 · 관전</span>
+      <span class="logo-badge">MOTION FIGHTER 2 · v4.3.1 · 모바일 무가림 · 전신 피트니스</span>
       <h1 class="game-title">MOTION FIGHTER 2</h1>
       <p class="game-subtitle">
         가라데·복싱·태권도·마법사·캥거루·호랑이 고유 액션과<br />
@@ -123,7 +123,7 @@
   <section id="test-screen" class="screen">
     <header class="top-nav-header">
       <button id="btn-test-back" class="btn-ghost">← 타이틀</button>
-      <h2>🎯 모션 인식 테스트 <span style="font-size:0.72rem;color:#70a1ff;font-weight:700;">v4.3.0</span></h2>
+      <h2>🎯 모션 인식 테스트 <span style="font-size:0.72rem;color:#70a1ff;font-weight:700;">v4.3.1</span></h2>
       <span id="test-progress-badge" style="font-size:0.78rem;font-weight:800;color:#2ed573;">0 / 7 완료</span>
     </header>
 
@@ -388,37 +388,42 @@
       </div>
     </header>
 
-    <main class="arena-wrap" id="arena-wrap">
-      <canvas id="game-canvas"></canvas>
-
+    <!-- Dedicated Non-Overlapping Status Dock ABOVE Arena (Never covers fighting canvas!) -->
+    <div class="arena-top-dock" id="arena-top-dock">
       <div class="spectator-banner hidden" id="spectator-banner">
-        <span>👁️ <strong>관전 모드</strong> — 실시간 경기 중계 시청 중 (상단 ⏺ 녹화로 영상 저장 가능)</span>
+        <span>👁️ <strong>관전 모드</strong> — 실시간 중계 시청 중</span>
         <button id="btn-spectator-leave" class="btn-ghost">나가기</button>
       </div>
 
       <div class="training-bar hidden" id="training-bar">
         <div class="training-controls">
-          <span class="training-badge">🥊 혼자 연습장</span>
+          <span class="training-badge">🥊 연습장</span>
           <button class="btn-ghost active-toggle train-dummy-btn" data-dmode="stand">🧍 가만히</button>
           <button class="btn-ghost train-dummy-btn" data-dmode="guard">🛡 가드</button>
-          <button class="btn-ghost train-dummy-btn" data-dmode="attack">⚔️ 공격연습</button>
-          <button id="btn-train-autosuper" class="btn-ghost active-toggle">⚡ 기 무한</button>
+          <button class="btn-ghost train-dummy-btn" data-dmode="attack">⚔️ 공격</button>
+          <button id="btn-train-autosuper" class="btn-ghost active-toggle">⚡ 기무한</button>
           <button id="btn-train-reset" class="btn-ghost">💚 리셋</button>
-          <button id="btn-train-exit" class="btn-ghost">🥋 캐릭터변경</button>
+          <button id="btn-train-exit" class="btn-ghost">🥋 변경</button>
         </div>
-        <div class="training-log" id="training-log">자유롭게 기술·콤보·모션을 연습하세요! (체력 자동 회복)</div>
+        <div class="training-log" id="training-log">자유롭게 기술·콤보·모션을 연습하세요!</div>
       </div>
 
-      <div class="perf-hud" id="perf-hud">60 FPS · 렌더 0.0ms · AI 0ms</div>
-
       <div class="fitness-hud hidden" id="fitness-hud">
-        <span class="fit-badge">🏃 전신 피트니스</span>
+        <span class="fit-badge">🏃 전신</span>
         <span id="fit-kcal">🔥 0.0 kcal</span>
         <span id="fit-counts">👊 0 · 🦵 0 · 🧘 0 · ⬆ 0</span>
       </div>
 
       <div class="vision-banner" id="vision-banner">AI 비전 모델 불러오는 중...</div>
+    </div>
 
+    <!-- 100% Unobstructed Fighting Arena Canvas (Zero floating overlays blocking fighters!) -->
+    <main class="arena-wrap" id="arena-wrap">
+      <canvas id="game-canvas"></canvas>
+    </main>
+
+    <!-- Dedicated Non-Overlapping Motion PiP & Perf Strip BELOW Arena -->
+    <div class="arena-status-bar" id="arena-status-bar">
       <div class="pip-box skeleton-only" id="pip-box">
         <div class="pip-video-wrap">
           <video id="pip-video" autoplay playsinline muted></video>
@@ -429,7 +434,8 @@
           <div class="pip-tilt" id="pip-tilt">고개: 0°</div>
         </div>
       </div>
-    </main>
+      <div class="perf-hud" id="perf-hud">60 FPS · 렌더 0.0ms · AI 0ms</div>
+    </div>
 
     <footer class="bottom-dock">
       <div class="super-gauge-row">
@@ -461,7 +467,7 @@
   <section id="guide-screen" class="screen">
     <header class="top-nav-header">
       <button id="btn-guide-back" class="btn-ghost">← 돌아가기</button>
-      <h2>📖 MOTION FIGHTER 2 상세 설명서 <span style="font-size:0.72rem;color:#70a1ff;">v4.3.0</span></h2>
+      <h2>📖 MOTION FIGHTER 2 상세 설명서 <span style="font-size:0.72rem;color:#70a1ff;">v4.3.1</span></h2>
       <button id="btn-guide-go-training" class="btn-ghost" style="color:#ffd32a;">🥊 바로 연습</button>
     </header>
 
@@ -559,7 +565,7 @@
   <!-- ==================== PAUSE MODAL ==================== -->
   <div class="modal-backdrop" id="pause-modal">
     <div class="modal-card">
-      <h3>⏸ 일시정지 <span style="font-size:0.78rem;color:#70a1ff;">v4.3.0</span></h3>
+      <h3>⏸ 일시정지 <span style="font-size:0.78rem;color:#70a1ff;">v4.3.1</span></h3>
       <p>조작 모드·전신 프리셋을 변경하거나 캐릭터를 다시 고를 수 있습니다.</p>
       <button id="btn-resume" class="btn-primary">▶ 계속하기</button>
       <button id="btn-pause-restart" class="btn-secondary">🔄 다시 대전</button>
@@ -611,6 +617,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=4.3.0"></script>
+  <script type="module" src="./js/main.js?v=4.3.1"></script>
 </body>
 </html>
