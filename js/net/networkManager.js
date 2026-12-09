@@ -72,7 +72,7 @@ export class NetworkManager {
   }
 
   /* ==================== CREATE ROOM (HOST) ==================== */
-  async createRoom({ transport = "webrtc", matchMode = "1v1", stageId = "dojo", charId = "karate", playerName = "방장" }) {
+  async createRoom({ transport = "webrtc", matchMode = "1v1", stageId = "dojo", charId = "elena", playerName = "방장" }) {
     this.disconnect();
     this.transport = transport;
     this.role = "host";
@@ -168,7 +168,7 @@ export class NetworkManager {
   }
 
   /* ==================== JOIN ROOM (GUEST OR SPECTATOR) ==================== */
-  async joinRoom({ transport = "webrtc", roomCode, charId = "karate", playerName = "도전자", spectate = false }) {
+  async joinRoom({ transport = "webrtc", roomCode, charId = "elena", playerName = "도전자", spectate = false }) {
     this.disconnect();
     const cleanCode = (roomCode || "").trim().toUpperCase();
     if (cleanCode.length < 4) {
@@ -314,7 +314,7 @@ export class NetworkManager {
         slotIndex: nextSlot,
         peerId: fromPeerId,
         name: msg.name || `P${nextSlot + 1}`,
-        charId: msg.charId || "karate",
+        charId: msg.charId || "elena",
         team: redCount <= blueCount ? "red" : "blue",
         isHost: false,
         isCpu: false
@@ -428,7 +428,7 @@ export class NetworkManager {
       usedSlots.add(idx);
       const redCount = this.lobby.slots.filter(s => s.team === "red").length;
       const blueCount = this.lobby.slots.filter(s => s.team === "blue").length;
-      const charId = defaultCharPool[idx % defaultCharPool.length] || "tiger";
+      const charId = defaultCharPool[idx % defaultCharPool.length] || "tigerking";
       this.lobby.slots.push({
         slotIndex: idx,
         peerId: `cpu-${idx}`,

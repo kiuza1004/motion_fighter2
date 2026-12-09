@@ -43,27 +43,29 @@ const missingIds = [...new Set(idMatches)].filter(id => !html.includes(`id="${id
 assert.strictEqual(missingIds.length, 0, `Missing HTML IDs: ${missingIds.join(", ")}`);
 console.log(`   OK (${new Set(idMatches).size} referenced IDs verified in index.html)`);
 
-console.log("3) Verifying 9 Characters (6 procedural + 3 sprite), 4 Stages, and 3 Capture Presets...");
+console.log("3) Verifying 9 Arcade Sprite Characters, 18 PNG assets, 9 Unique Supers, 4 Stages, 3 Presets...");
 assert.strictEqual(CHARACTERS.length, 9, "Must have 9 characters");
 assert.deepStrictEqual(
   CHARACTERS.map(c => c.id),
-  ["karate", "boxing", "taekwondo", "wizard", "kangaroo", "tiger", "elena", "haruka", "valkyria"]
+  ["elena", "haruka", "valkyria", "mage", "roo", "ballerina", "panda", "taekwon", "tigerking"]
 );
+const superKinds = new Set();
 for (const c of CHARACTERS) {
+  assert.strictEqual(c.archetype, "sprite", `${c.id} must use sprite archetype`);
   for (const mv of ["jab", "kick", "hadoken", "super"]) {
     assert(c.moves[mv]?.name && c.moves[mv]?.dmg > 0, `Invalid move ${mv} for ${c.id}`);
   }
-  if (c.archetype === "sprite") {
-    const idleFile = path.join(root, c.sprite.idleSrc.split("?")[0]);
-    const atkFile = path.join(root, c.sprite.attackSrc.split("?")[0]);
-    assert(fs.existsSync(idleFile), `Missing sprite idle PNG: ${idleFile}`);
-    assert(fs.existsSync(atkFile), `Missing sprite attack PNG: ${atkFile}`);
-  }
+  superKinds.add(c.moves.super.superKind);
+  const idleFile = path.join(root, c.sprite.idleSrc.split("?")[0]);
+  const atkFile = path.join(root, c.sprite.attackSrc.split("?")[0]);
+  assert(fs.existsSync(idleFile), `Missing sprite idle PNG: ${idleFile}`);
+  assert(fs.existsSync(atkFile), `Missing sprite attack PNG: ${atkFile}`);
 }
+assert.strictEqual(superKinds.size, 9, "All 9 characters must have distinct unique superKind");
 assert.strictEqual(STAGES.length, 4, "Must have 4 stages");
 assert.deepStrictEqual(Object.keys(CAPTURE_PRESETS), ["hand", "upper", "full"]);
 assert(html.includes('data-preset="full"'), "Full-body 2.0m preset button must be present in HTML menus");
-console.log("   OK (9 characters including 3 cleaned sprite fighters, 4 stages, 3 active presets verified)");
+console.log("   OK (9 arcade sprite fighters, 18 PNGs, 9 unique supers, 4 stages, 3 presets verified)");
 
 console.log("4) Running headless BattleEngine simulations (1v1, 4P FFA, 2v2 Team, Net Sync)...");
 const mockSound = { play() {} };
@@ -78,7 +80,7 @@ for (const c of CHARACTERS) {
     localSlot: 0,
     roster: [
       { slotIndex: 0, charId: c.id, label: "P1", isCpu: false, team: null },
-      { slotIndex: 1, charId: "karate", label: "CPU", isCpu: true, team: null }
+      { slotIndex: 1, charId: "elena", label: "CPU", isCpu: true, team: null }
     ]
   });
   engine.phase = "fight";
@@ -99,8 +101,8 @@ engine.startMatch({
   netRole: "offline",
   localSlot: 0,
   roster: [
-    { slotIndex: 0, charId: "kangaroo", label: "P1", isCpu: false, team: null },
-    { slotIndex: 1, charId: "karate", label: "CPU", isCpu: true, team: null }
+    { slotIndex: 0, charId: "roo", label: "P1", isCpu: false, team: null },
+    { slotIndex: 1, charId: "elena", label: "CPU", isCpu: true, team: null }
   ]
 });
 engine.phase = "fight";
@@ -120,10 +122,10 @@ engine.startMatch({
   netRole: "host",
   localSlot: 0,
   roster: [
-    { slotIndex: 0, charId: "boxing", label: "P1", isCpu: false, team: "red" },
-    { slotIndex: 1, charId: "kangaroo", label: "P2", isCpu: false, team: "red" },
-    { slotIndex: 2, charId: "tiger", label: "P3", isCpu: true, team: "blue" },
-    { slotIndex: 3, charId: "wizard", label: "P4", isCpu: true, team: "blue" }
+    { slotIndex: 0, charId: "valkyria", label: "P1", isCpu: false, team: "red" },
+    { slotIndex: 1, charId: "roo", label: "P2", isCpu: false, team: "red" },
+    { slotIndex: 2, charId: "tigerking", label: "P3", isCpu: true, team: "blue" },
+    { slotIndex: 3, charId: "mage", label: "P4", isCpu: true, team: "blue" }
   ]
 });
 assert.strictEqual(engine.isEnemy(engine.fighters[0], engine.fighters[1]), false, "Same team should not be enemy");
@@ -140,10 +142,10 @@ clientEngine.startMatch({
   netRole: "client",
   localSlot: 1,
   roster: [
-    { slotIndex: 0, charId: "boxing", label: "P1", isCpu: false, team: "red" },
-    { slotIndex: 1, charId: "kangaroo", label: "P2", isCpu: false, team: "red" },
-    { slotIndex: 2, charId: "tiger", label: "P3", isCpu: true, team: "blue" },
-    { slotIndex: 3, charId: "wizard", label: "P4", isCpu: true, team: "blue" }
+    { slotIndex: 0, charId: "valkyria", label: "P1", isCpu: false, team: "red" },
+    { slotIndex: 1, charId: "roo", label: "P2", isCpu: false, team: "red" },
+    { slotIndex: 2, charId: "tigerking", label: "P3", isCpu: true, team: "blue" },
+    { slotIndex: 3, charId: "mage", label: "P4", isCpu: true, team: "blue" }
   ]
 });
 clientEngine.applyNetState(snap);
@@ -494,10 +496,10 @@ engine.startMatch({
   netRole: "host",
   localSlot: 0,
   roster: [
-    { slotIndex: 0, charId: "karate", label: "P1", isCpu: true, team: null },
-    { slotIndex: 1, charId: "boxing", label: "P2", isCpu: true, team: null },
-    { slotIndex: 2, charId: "kangaroo", label: "P3", isCpu: true, team: null },
-    { slotIndex: 3, charId: "tiger", label: "P4", isCpu: true, team: null }
+    { slotIndex: 0, charId: "elena", label: "P1", isCpu: true, team: null },
+    { slotIndex: 1, charId: "valkyria", label: "P2", isCpu: true, team: null },
+    { slotIndex: 2, charId: "roo", label: "P3", isCpu: true, team: null },
+    { slotIndex: 3, charId: "tigerking", label: "P4", isCpu: true, team: null }
   ]
 });
 engine.phase = "fight";
@@ -514,15 +516,15 @@ assert.strictEqual(typeof rec.stop, "function");
 assert.strictEqual(typeof rec.share, "function");
 
 // 8b. Dynamic Close-Up Camera & Fast Combat Speed
-assert(getCharacterById("karate").moves.jab.dur <= 0.22, "Combat speed should be snappy (jab <= 0.22s)");
+assert(getCharacterById("elena").moves.jab.dur <= 0.22, "Combat speed should be snappy (jab <= 0.22s)");
 engine.startMatch({
   matchMode: "1v1",
   stageId: "dojo",
   netRole: "offline",
   localSlot: 0,
   roster: [
-    { slotIndex: 0, charId: "karate", label: "P1", isCpu: false, team: null },
-    { slotIndex: 1, charId: "boxing", label: "CPU", isCpu: true, team: null }
+    { slotIndex: 0, charId: "elena", label: "P1", isCpu: false, team: null },
+    { slotIndex: 1, charId: "valkyria", label: "CPU", isCpu: true, team: null }
   ]
 });
 engine.phase = "fight";
@@ -541,8 +543,8 @@ engine.startMatch({
   netRole: "offline",
   localSlot: 0,
   roster: [
-    { slotIndex: 0, charId: "tiger", label: "P1", isCpu: false, team: null },
-    { slotIndex: 1, charId: "karate", label: "연습 상대", isCpu: true, team: null }
+    { slotIndex: 0, charId: "tigerking", label: "P1", isCpu: false, team: null },
+    { slotIndex: 1, charId: "elena", label: "연습 상대", isCpu: true, team: null }
   ]
 });
 assert.strictEqual(engine.isTraining, true);
@@ -561,7 +563,7 @@ hostNet.role = "host";
 hostNet.lobby = {
   matchMode: "1v1",
   stageId: "dojo",
-  slots: [{ slotIndex: 0, peerId: "host", name: "방장", charId: "karate", team: "red", isHost: true, isCpu: false }],
+  slots: [{ slotIndex: 0, peerId: "host", name: "방장", charId: "elena", team: "red", isHost: true, isCpu: false }],
   spectators: []
 };
 hostNet.activeMatchConfig = { matchMode: "1v1", stageId: "dojo", roster: [] };
@@ -640,8 +642,7 @@ for (const c of CHARACTERS) {
 }
 assert.strictEqual(allComboIds.size, 45, "Must have 45 unique combo finisher IDs across 9 characters");
 
-// Verify ComboChainTracker matches all 5 chains cleanly across karate & respects window timeout
-const tracker = new ComboChainTracker(2500, 100);
+// Verify ComboChainTracker & BattleEngine fire ALL 45 combo finishers cleanly across all 9 characters!
 const testChains = [
   ["jab", "jab", "kick"],
   ["jab", "kick", "hadoken"],
@@ -649,41 +650,48 @@ const testChains = [
   ["jump", "kick"],
   ["dodgeRight", "jab", "hadoken"]
 ];
-let ct = 1000;
-const matchedIds = [];
-for (const seq of testChains) {
-  let hit = null;
-  for (const step of seq) {
-    ct += 300;
-    hit = tracker.push("karate", step, ct);
+for (const c of CHARACTERS) {
+  const tracker = new ComboChainTracker(2500, 100);
+  let ct = 1000;
+  const matchedIds = [];
+  for (const seq of testChains) {
+    let hit = null;
+    for (const step of seq) {
+      ct += 300;
+      hit = tracker.push(c.id, step, ct);
+    }
+    assert(hit, `[${c.id}] Failed to match combo chain: ${seq.join("->")}`);
+    matchedIds.push(hit.id);
+    ct += 200;
   }
-  assert(hit, `Failed to match combo chain: ${seq.join("->")}`);
-  matchedIds.push(hit.id);
-  ct += 200;
+  assert.strictEqual(new Set(matchedIds).size, 5, `[${c.id}] All 5 chains must trigger 5 distinct combo finishers`);
 }
-assert.strictEqual(new Set(matchedIds).size, 5, "All 5 chains must trigger 5 distinct character combo finishers");
 
-// Verify BattleEngine fires live Combo Finisher + multi-projectile on jab->kick->hadoken
+// Verify live BattleEngine Combo Finisher + multi-projectile on mage jab->kick->hadoken (and smooth recovery cancel!)
 engine.startMatch({
   matchMode: "1v1",
   stageId: "dojo",
   netRole: "offline",
   localSlot: 0,
   roster: [
-    { slotIndex: 0, charId: "wizard", label: "P1", isCpu: false, team: null },
-    { slotIndex: 1, charId: "karate", label: "CPU", isCpu: true, team: null }
+    { slotIndex: 0, charId: "mage", label: "P1", isCpu: false, team: null },
+    { slotIndex: 1, charId: "panda", label: "CPU", isCpu: true, team: null }
   ]
 });
 engine.phase = "fight";
 engine.fighters[0].comboTracker.cooldownMs = 0;
 engine.handleFighterAction(0, "jab");
-engine.fighters[0].state = "Idle";
+engine.fighters[0].stateProgress = 0.80; // Test recovery cancel directly into kick!
 engine.handleFighterAction(0, "kick");
-engine.fighters[0].state = "Idle";
+engine.fighters[0].stateProgress = 0.80; // Test recovery cancel directly into hadoken -> triggers mage_c2!
 engine.handleFighterAction(0, "hadoken");
-assert.strictEqual(engine.fighters[0].activeCombo?.id, "wiz_c2", "Wizard jab->kick->hadoken must trigger Triple Firenova (wiz_c2)");
-for (let i = 0; i < 15; i++) engine.update(1 / 60, i / 60);
+assert.strictEqual(engine.fighters[0].activeCombo?.id, "mage_c2", "Mage jab->kick->hadoken must trigger Triple Lightning Nova (mage_c2)");
+for (let i = 0; i < 20; i++) engine.update(1 / 60, i / 60);
 assert(engine.projectiles.length >= 2, `Expected multi-projectile combo finisher, got ${engine.projectiles.length}`);
-console.log("   OK (165~195 HP pacing, 30 unique combo finishers, live BattleEngine combo execution & multi-projectile VFX verified!)");
+// Complete recovery and assert activeCombo resets cleanly with zero state tangling
+for (let i = 0; i < 40; i++) engine.update(1 / 60, (20 + i) / 60);
+assert.strictEqual(engine.fighters[0].state, "Idle", "Fighter must return cleanly to Idle after combo finisher");
+assert.strictEqual(engine.fighters[0].activeCombo, null, "activeCombo must reset cleanly to null after finisher ends");
+console.log("   OK (165~195 HP pacing, 45 unique combo finishers across 9 fighters, smooth cancel & multi-projectile VFX verified!)");
 
 console.log("ALL VERIFICATION CHECKS PASSED!");

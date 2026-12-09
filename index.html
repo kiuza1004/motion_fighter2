@@ -6,8 +6,8 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <title>MOTION FIGHTER 2 (v5.3.0) — 9종 캐릭터 · BGM 주크박스(미리듣기/내 음악) · 45종 필살기</title>
-  <link rel="stylesheet" href="./styles/main.css?v=5.3.0" />
+  <title>MOTION FIGHTER 2 (v6.0.0) — 9종 아케이드 스프라이트 캐릭터 · 45종 연계 필살기 · BGM 주크박스</title>
+  <link rel="stylesheet" href="./styles/main.css?v=6.0.0" />
   <!-- PeerJS 1.5.4 (무료 공용 WebRTC P2P 시그널링, 하위 호환성 우수) -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
 </head>
@@ -16,11 +16,11 @@
   <!-- ==================== 1. MAIN TITLE SCREEN ==================== -->
   <section id="title-screen" class="screen active">
     <div class="title-card">
-      <span class="logo-badge">MOTION FIGHTER 2 · v5.3.0 · 9종 캐릭터 · BGM 주크박스 · 45종 필살기</span>
+      <span class="logo-badge">MOTION FIGHTER 2 · v6.0.0 · 9종 아케이드 캐릭터 · 45종 연계 필살기 · BGM 주크박스</span>
       <h1 class="game-title">MOTION FIGHTER 2</h1>
       <p class="game-subtitle">
-        오리지널 6종 + 아케이드 스프라이트 3종(엘레나·하루카·발키리아) 고유 액션과<br />
-        한 손 / 스탠드 상반신(1.2m)·전신(2.0m) 모션캡처 & 2~4인 WebRTC 대전!
+        9종 아케이드 픽셀아트 파이터(엘레나·하루카·발키리아·제피르·잭·오데트·포우·건우·타이거킹)의<br />
+        고유 초필살기·45종 연계 필살기 & 2~4인 WebRTC 모션캡처 대전!
       </p>
 
       <!-- Capture Engine Preset Selector -->
@@ -94,7 +94,7 @@
       <div>
         <div class="section-label">
           <span>내 캐릭터 선택 (캐릭터별 고유 액션·모션 적용)</span>
-          <span id="select-char-summary" style="color:#7bed9f;">류 (가라데)</span>
+          <span id="select-char-summary" style="color:#7bed9f;">엘레나 (풍술사)</span>
         </div>
         <div class="char-grid" id="char-grid"></div>
       </div>
@@ -111,15 +111,15 @@
     <footer class="select-footer">
       <select id="select-cpu-char" title="상대 CPU 캐릭터">
         <option value="random">상대: 랜덤</option>
-        <option value="karate">상대: 류 (가라데)</option>
-        <option value="boxing">상대: 아이언 (복싱)</option>
-        <option value="taekwondo">상대: 태양 (태권도)</option>
-        <option value="wizard">상대: 아르카나 (마법사)</option>
-        <option value="kangaroo">상대: 루 (캥거루)</option>
-        <option value="tiger">상대: 호령 (호랑이)</option>
         <option value="elena">상대: 엘레나 (풍술사)</option>
         <option value="haruka">상대: 하루카 (쿠노이치)</option>
         <option value="valkyria">상대: 발키리아 (복서)</option>
+        <option value="mage">상대: 제피르 (배틀 메이지)</option>
+        <option value="roo">상대: 잭 (복싱 캥거루)</option>
+        <option value="ballerina">상대: 오데트 (발레리나)</option>
+        <option value="panda">상대: 포우 (쿵푸 팬더)</option>
+        <option value="taekwon">상대: 건우 (태권도)</option>
+        <option value="tigerking">상대: 타이거 킹 (레슬러)</option>
       </select>
       <button id="btn-select-training" class="btn-secondary" style="padding:12px 14px;">🥊 혼자 연습</button>
       <button id="btn-select-start" class="btn-primary" style="flex:1;">🔥 이 조합으로 대전 시작!</button>
@@ -130,7 +130,7 @@
   <section id="test-screen" class="screen">
     <header class="top-nav-header">
       <button id="btn-test-back" class="btn-ghost">🏠 메인</button>
-      <h2>🎯 모션 인식 테스트 <span style="font-size:0.72rem;color:#70a1ff;font-weight:700;">v5.3.0</span></h2>
+      <h2>🎯 모션 인식 테스트 <span style="font-size:0.72rem;color:#70a1ff;font-weight:700;">v6.0.0</span></h2>
       <span id="test-progress-badge" style="font-size:0.78rem;font-weight:800;color:#2ed573;">0 / 7 완료</span>
     </header>
 
@@ -242,12 +242,15 @@
           <div class="test-combo-title-wrap">
             <span class="test-combo-title">🔥 연계 필살기 5종 연습</span>
             <select id="test-char-select" class="test-char-select" title="연습 캐릭터 변경">
-              <option value="karate">🥋 류 (가라데)</option>
-              <option value="boxing">🥊 아이언 (복싱)</option>
-              <option value="taekwondo">🦵 태양 (태권도)</option>
-              <option value="wizard">🧙 아르카나 (마법사)</option>
-              <option value="kangaroo">🦘 루 (캥거루)</option>
-              <option value="tiger">🐯 호령 (호랑이)</option>
+              <option value="elena">🪭 엘레나 (풍술사)</option>
+              <option value="haruka">🥷 하루카 (쿠노이치)</option>
+              <option value="valkyria">🏆 발키리아 (복서)</option>
+              <option value="mage">🧙 제피르 (배틀 메이지)</option>
+              <option value="roo">🦘 잭 (복싱 캥거루)</option>
+              <option value="ballerina">🩰 오데트 (발레리나)</option>
+              <option value="panda">🐼 포우 (쿵푸 팬더)</option>
+              <option value="taekwon">🥋 건우 (태권도)</option>
+              <option value="tigerking">🐯 타이거 킹 (레슬러)</option>
             </select>
           </div>
           <span id="test-combo-progress" class="test-combo-progress">0 / 5 성공</span>
@@ -502,7 +505,7 @@
         <button id="btn-guide-back" class="btn-ghost">← 돌아가기</button>
         <button id="btn-guide-home" class="btn-ghost">🏠 메인</button>
       </div>
-      <h2>📖 MOTION FIGHTER 2 상세 설명서 <span style="font-size:0.72rem;color:#70a1ff;">v5.3.0</span></h2>
+      <h2>📖 MOTION FIGHTER 2 상세 설명서 <span style="font-size:0.72rem;color:#70a1ff;">v6.0.0</span></h2>
       <button id="btn-guide-go-training" class="btn-ghost" style="color:#ffd32a;">🥊 바로 연습</button>
     </header>
 
@@ -531,10 +534,10 @@
           </tbody>
         </table>
         <div class="guide-tip">
-          <strong>🔥 모션 연계 필살기 5종 (캐릭터별 총 30종 · 게이지 불필요!)</strong><br/>
+          <strong>🔥 모션 연계 필살기 5종 (캐릭터별 총 45종 · 게이지 불필요!)</strong><br/>
           모션(또는 키보드·터치)을 <strong>2.5초 이내</strong>에 이어서 취하면 캐릭터 고유 연계 필살기가 자동 발동합니다:<br/>
           ① <code>약 → 약 → 강</code> · ② <code>약 → 강 → 특수</code> · ③ <code>강 → 강 → 특수</code> · ④ <code>점프 → 강</code> · ⑤ <code>회피 → 약 → 특수</code><br/>
-          <em>🎯 모션 인식 테스트 화면 하단에서 6종 캐릭터의 연계 필살기 5종을 모두 연습해 볼 수 있습니다!</em>
+          <em>🎯 모션 인식 테스트 화면 하단에서 9종 캐릭터의 연계 필살기 5종(총 45종)을 모두 연습해 볼 수 있습니다!</em>
         </div>
         <div class="guide-tip" style="margin-top:8px;">
           <strong>⚡ 속도 & 🎥 다이내믹 클로즈업 카메라</strong><br/>
@@ -544,16 +547,19 @@
       </div>
 
       <div class="guide-panel" data-gpanel="chars">
-        <h3>🥋 캐릭터 6종 고유 액션 & 공략</h3>
+        <h3>🥋 아케이드 캐릭터 9종 고유 액션 & 공략</h3>
         <table class="guide-table">
-          <thead><tr><th>캐릭터</th><th>특징</th><th>약 / 강 / 특수 / 필살기</th></tr></thead>
+          <thead><tr><th>캐릭터</th><th>특징</th><th>약 / 강 / 특수 / 고유 초필살기</th></tr></thead>
           <tbody>
-            <tr><td><strong>🥋 류 (가라데)</strong></td><td>올라운더 균형형</td><td>정권 / 돌려차기 / 파동권 / 진·파동포(초거대 빔)</td></tr>
-            <tr><td><strong>🥊 아이언 (복싱)</strong></td><td>초근접 연타·고체력</td><td>원투 잽 / 드래곤 어퍼컷 / 뎀프시 러시 훅 / 메테오 연타 러시</td></tr>
-            <tr><td><strong>🦵 태양 (태권도)</strong></td><td>최장 근접 리치·고속</td><td>앞차기 / 540° 공중 회전킥 / 나래차기 선풍 / 720° 천지회오리</td></tr>
-            <tr><td><strong>🧙 아르카나 (마법사)</strong></td><td>원거리 지배·순간이동</td><td>아케인 스파크 / 썬더 스트라이크(전방 낙뢰) / 파이어볼 / 메테오 스톰</td></tr>
-            <tr><td><strong>🦘 루 (캥거루)</strong></td><td>최고 점프력·특수 킥</td><td>연타 펀치 / <strong>꼬리 지탱 양발 드롭킥</strong> / 되돌아오는 부메랑 / 메가 스톰프</td></tr>
-            <tr><td><strong>🐯 호령 (호랑이)</strong></td><td>최고 이동속도·맹수형</td><td>발톱 할퀴기 / <strong>맹호 도약 덮치기</strong> / 백수의 포효 / 혈풍 맹호난무</td></tr>
+            <tr><td><strong>🪭 엘레나 (풍술사)</strong></td><td>우아한 풍술·원근거리 균형</td><td>부채 베기 / 청풍 선풍참 / 비취 풍진파 / 천풍 비취난무</td></tr>
+            <tr><td><strong>🥷 하루카 (쿠노이치)</strong></td><td>최고 기동·분신 암살형</td><td>쿠나이 연격 / 홍련 질풍돌격 / 쿠나이 투척 / 비술·자홍 섬광난무</td></tr>
+            <tr><td><strong>🏆 발키리아 (복서)</strong></td><td>고체력·폭발 스트레이트</td><td>발키리 스트레이트 / 황금 크러시 훅 / 골든 쇼크 펀치 / 발할라 메가 브레이커</td></tr>
+            <tr><td><strong>🧙 제피르 (배틀 메이지)</strong></td><td>원거리 전격·순간이동</td><td>아케인 스파크 / 썬더 스트라이크(낙뢰) / 아케인 라이트닝 / 천벌·아케인 스톰</td></tr>
+            <tr><td><strong>🦘 잭 (복싱 캥거루)</strong></td><td>최고 점프력·화염 복서</td><td>아웃백 원투 / 플레임 어퍼컷 / 파이어 부메랑 / 인페르노 메가 어퍼</td></tr>
+            <tr><td><strong>🩰 오데트 (발레리나)</strong></td><td>공중 회전각·긴 리치</td><td>포인테 연속차기 / 그랑 주테 비상각 / 홍련 깃털 칼날 / 흑조 피날레 왈츠</td></tr>
+            <tr><td><strong>🐼 포우 (쿵푸 팬더)</strong></td><td>묵직한 태극 기공포</td><td>태극 장저 / 강철 철산고 / 태극 기공파 / 진·태극 성진포(거대 빔)</td></tr>
+            <tr><td><strong>🥋 건우 (태권도)</strong></td><td>고속 옆차기·회전발차기</td><td>번개 앞차기 / 540° 돌려차기 / 나래 선풍각 / 720° 천지회오리</td></tr>
+            <tr><td><strong>🐯 타이거 킹 (레슬러)</strong></td><td>최강 파워·맹호 래리어트</td><td>맹호 클로 찹 / 버닝 래리어트 / 백수의 포효 / 타이거 챔피언 스플래시</td></tr>
           </tbody>
         </table>
       </div>
@@ -606,7 +612,7 @@
   <!-- ==================== PAUSE MODAL ==================== -->
   <div class="modal-backdrop" id="pause-modal">
     <div class="modal-card">
-      <h3>⏸ 일시정지 <span style="font-size:0.78rem;color:#70a1ff;">v5.3.0</span></h3>
+      <h3>⏸ 일시정지 <span style="font-size:0.78rem;color:#70a1ff;">v6.0.0</span></h3>
       <p>조작 모드·전신 프리셋·BGM 주크박스를 언제든 변경할 수 있습니다.</p>
       <button id="btn-resume" class="btn-primary">▶ 계속하기</button>
       <div style="display:grid;grid-template-columns:1.3fr 1fr;gap:8px;">
@@ -719,6 +725,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=5.3.0"></script>
+  <script type="module" src="./js/main.js?v=6.0.0"></script>
 </body>
 </html>

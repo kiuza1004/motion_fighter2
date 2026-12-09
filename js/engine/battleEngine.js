@@ -5,10 +5,10 @@
  * - 6종 캐릭터별 고유 프레임 데이터, 리치, 투사체(부메랑/파이어볼/포효파/선풍각), 낙뢰 오프셋 반영
  */
 
-import { getCharacterById } from "../config/characters.js?v=5.3.0";
-import { ComboChainTracker } from "../config/combos.js?v=5.3.0";
-import { drawStage } from "../render/stageRenderer.js?v=5.3.0";
-import { drawFighterCharacter, drawProjectile } from "../render/fighterRenderer.js?v=5.3.0";
+import { getCharacterById } from "../config/characters.js?v=6.0.0";
+import { ComboChainTracker } from "../config/combos.js?v=6.0.0";
+import { drawStage } from "../render/stageRenderer.js?v=6.0.0";
+import { drawFighterCharacter, drawProjectile } from "../render/fighterRenderer.js?v=6.0.0";
 
 export const FLOOR_Y = 468;
 export const ARENA_H = 540;
@@ -87,8 +87,8 @@ export class BattleEngine {
       netRole: "offline",
       localSlot: 0,
       roster: [
-        { slotIndex: 0, charId: "karate", label: "P1 (나)", isCpu: false, team: null },
-        { slotIndex: 1, charId: "tiger", label: "CPU", isCpu: true, team: null }
+        { slotIndex: 0, charId: "elena", label: "P1 (나)", isCpu: false, team: null },
+        { slotIndex: 1, charId: "tigerking", label: "CPU", isCpu: true, team: null }
       ]
     });
   }
@@ -146,8 +146,8 @@ export class BattleEngine {
     this.localSlot = config.localSlot ?? 0;
 
     const roster = config.roster || [
-      { slotIndex: 0, charId: "karate", label: "P1", isCpu: false, team: null },
-      { slotIndex: 1, charId: "karate", label: "CPU", isCpu: true, team: null }
+      { slotIndex: 0, charId: "elena", label: "P1", isCpu: false, team: null },
+      { slotIndex: 1, charId: "haruka", label: "CPU", isCpu: true, team: null }
     ];
 
     this.arenaW = roster.length > 2 ? 1120 : 960;
@@ -274,7 +274,17 @@ export class BattleEngine {
     if (!this.running || this.paused || this.phase !== "fight") return;
     const f = this.fighters.find(x => x.slotIndex === slotIndex);
     if (!f) return;
-    if (f.state === "Attack" || f.state === "Dodge" || f.state === "Hitstun" || f.state === "KO") {
+    if (f.state === "Hitstun" || f.state === "KO") {
+      return;
+    }
+    // Smooth fighting-game cancel window for chained combos (prevents dropped inputs without overlapping animations!)
+    const isNormalAttackTail =
+      f.state === "Attack" && !f.activeCombo && f.moveType !== "super" &&
+      f.stateProgress >= 0.72 && (action === "jab" || action === "kick" || action === "hadoken");
+    const isDodgeTail =
+      f.state === "Dodge" && f.stateProgress >= 0.62 &&
+      (action === "jab" || action === "kick" || action === "hadoken");
+    if ((f.state === "Attack" && !isNormalAttackTail) || (f.state === "Dodge" && !isDodgeTail)) {
       return;
     }
 
@@ -927,7 +937,7 @@ export class BattleEngine {
     cpu.aiStrafeTimer -= dt;
     if (cpu.aiStrafeTimer <= 0) {
       cpu.aiStrafeTimer = 0.45 + Math.random() * 0.55;
-      const prefDist = charDef.archetype === "wizard" ? 260 : 145;
+      const prefDist = charDef.aiStyle === "ranged" ? 260 : 145;
       if (dist > prefDist + 70) cpu.aiStrafeDir = dirToTarget;
       else if (dist < prefDist - 55) cpu.aiStrafeDir = -dirToTarget;
       else cpu.aiStrafeDir = Math.random() < 0.65 ? dirToTarget : (Math.random() < 0.5 ? -dirToTarget : 0);

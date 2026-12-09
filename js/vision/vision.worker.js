@@ -5,7 +5,7 @@
  * - 전달받은 ImageBitmap은 추론 직후 즉시 bitmap.close()로 GPU 메모리 해제
  */
 
-import { PoseVisionProcessor } from "./poseVision.js?v=5.3.0";
+import { PoseVisionProcessor } from "./poseVision.js?v=6.0.0";
 
 const TASKS_VISION_CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const TASKS_VISION_WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";

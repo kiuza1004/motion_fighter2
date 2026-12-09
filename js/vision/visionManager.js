@@ -4,8 +4,8 @@
  * - 폴백: 모듈 워커 미지원 구형 브라우저에서는 메인 스레드 시분할 추론으로 자동 전환
  */
 
-import { HandVisionProcessor } from "./handVision.js?v=5.3.0";
-import { PoseVisionProcessor } from "./poseVision.js?v=5.3.0";
+import { HandVisionProcessor } from "./handVision.js?v=6.0.0";
+import { PoseVisionProcessor } from "./poseVision.js?v=6.0.0";
 
 const TASKS_VISION_CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const TASKS_VISION_WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
@@ -127,7 +127,7 @@ export class VisionManager {
     }
 
     try {
-      const w = new Worker(new URL("./vision.worker.js?v=5.3.0", import.meta.url), { type: "module" });
+      const w = new Worker(new URL("./vision.worker.js?v=6.0.0", import.meta.url), { type: "module" });
       w.onmessage = (e) => this._handleWorkerMessage(e.data);
       w.onerror = (err) => {
         console.warn("Vision Web Worker error, falling back to main thread:", err);
