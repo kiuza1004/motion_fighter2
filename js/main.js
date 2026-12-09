@@ -6,18 +6,18 @@
  * - 2~4인 WebRTC P2P 멀티플레이 로비 및 30Hz 상태 동기화
  */
 
-import { CHARACTERS, getCharacterById } from "./config/characters.js?v=5.0.0";
-import { getCharacterCombos, ComboChainTracker, STEP_LABELS_KR } from "./config/combos.js?v=5.0.0";
-import { STAGES, getStageById } from "./config/stages.js?v=5.0.0";
-import { SoundEngine } from "./audio/soundEngine.js?v=5.0.0";
-import { BgmEngine } from "./audio/bgmEngine.js?v=5.0.0";
-import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=5.0.0";
-import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=5.0.0";
-import { BattleEngine } from "./engine/battleEngine.js?v=5.0.0";
-import { NetworkManager } from "./net/networkManager.js?v=5.0.0";
-import { getMotionIconSvg } from "./ui/motionIcons.js?v=5.0.0";
-import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=5.0.0";
-import { MatchRecorder } from "./media/matchRecorder.js?v=5.0.0";
+import { CHARACTERS, getCharacterById } from "./config/characters.js?v=5.1.0";
+import { getCharacterCombos, ComboChainTracker, STEP_LABELS_KR } from "./config/combos.js?v=5.1.0";
+import { STAGES, getStageById } from "./config/stages.js?v=5.1.0";
+import { SoundEngine } from "./audio/soundEngine.js?v=5.1.0";
+import { BgmEngine } from "./audio/bgmEngine.js?v=5.1.0";
+import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=5.1.0";
+import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=5.1.0";
+import { BattleEngine } from "./engine/battleEngine.js?v=5.1.0";
+import { NetworkManager } from "./net/networkManager.js?v=5.1.0";
+import { getMotionIconSvg } from "./ui/motionIcons.js?v=5.1.0";
+import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=5.1.0";
+import { MatchRecorder } from "./media/matchRecorder.js?v=5.1.0";
 
 const MODE_DESCRIPTIONS = {
   hybrid: "전면 카메라 모션 인식 + 하단 아케이드 버튼 동시 작동 (급박한 순간 비상 터치 지원)",
@@ -1128,6 +1128,9 @@ document.getElementById("btn-title-bgm").addEventListener("click", () => {
 document.getElementById("btn-guide-back").addEventListener("click", () => {
   switchScreen(app.prevScreenBeforeGuide || "title");
 });
+document.getElementById("btn-guide-home").addEventListener("click", () => {
+  switchScreen("title");
+});
 document.getElementById("btn-guide-go-training").addEventListener("click", () => {
   app.sound.unlock();
   launchBattle(buildTrainingMatchConfig());
@@ -1374,6 +1377,7 @@ document.getElementById("btn-train-reset").addEventListener("click", () => {
   document.getElementById("training-log").textContent = "체력 & 콤보 초기화 완료!";
 });
 document.getElementById("btn-train-exit").addEventListener("click", () => switchScreen("select"));
+document.getElementById("btn-train-home").addEventListener("click", () => switchScreen("title"));
 
 document.getElementById("btn-replay-download").addEventListener("click", () => {
   if (app.recorder?.download()) {
@@ -1442,6 +1446,11 @@ document.getElementById("btn-pause").addEventListener("click", () => {
   if (app.battle.phase === "over") return;
   app.battle.paused = true;
   document.getElementById("pause-modal").classList.add("show");
+});
+document.getElementById("btn-hud-home").addEventListener("click", () => {
+  app.sound.unlock();
+  app.battle.paused = false;
+  switchScreen("title");
 });
 
 // Pause & Result Modals

@@ -6,8 +6,8 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <title>MOTION FIGHTER 2 (v5.0.0) — 30종 연계 필살기 · 오리지널 BGM · 전신 피트니스</title>
-  <link rel="stylesheet" href="./styles/main.css?v=5.0.0" />
+  <title>MOTION FIGHTER 2 (v5.1.0) — 고퀄리티 관절 캐릭터 · 30종 연계 필살기 · BGM</title>
+  <link rel="stylesheet" href="./styles/main.css?v=5.1.0" />
   <!-- PeerJS 1.5.4 (무료 공용 WebRTC P2P 시그널링, 하위 호환성 우수) -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
 </head>
@@ -16,7 +16,7 @@
   <!-- ==================== 1. MAIN TITLE SCREEN ==================== -->
   <section id="title-screen" class="screen active">
     <div class="title-card">
-      <span class="logo-badge">MOTION FIGHTER 2 · v5.0.0 · 30종 연계 필살기 · 오리지널 BGM</span>
+      <span class="logo-badge">MOTION FIGHTER 2 · v5.1.0 · 고퀄리티 캐릭터 · 30종 필살기 · BGM</span>
       <h1 class="game-title">MOTION FIGHTER 2</h1>
       <p class="game-subtitle">
         가라데·복싱·태권도·마법사·캥거루·호랑이 고유 액션과<br />
@@ -78,7 +78,7 @@
   <!-- ==================== 2. CHARACTER & STAGE SELECT SCREEN ==================== -->
   <section id="select-screen" class="screen">
     <header class="top-nav-header">
-      <button id="btn-select-back" class="btn-ghost">← 타이틀</button>
+      <button id="btn-select-back" class="btn-ghost">🏠 메인</button>
       <h2>🥋 캐릭터 & 스테이지 선택</h2>
       <div class="hud-mode-group" id="select-match-mode-group">
         <button class="hud-mode-btn active" data-match="1v1">1:1</button>
@@ -123,8 +123,8 @@
   <!-- ==================== 3. MOTION CALIBRATION / TEST SCREEN ==================== -->
   <section id="test-screen" class="screen">
     <header class="top-nav-header">
-      <button id="btn-test-back" class="btn-ghost">← 타이틀</button>
-      <h2>🎯 모션 인식 테스트 <span style="font-size:0.72rem;color:#70a1ff;font-weight:700;">v5.0.0</span></h2>
+      <button id="btn-test-back" class="btn-ghost">🏠 메인</button>
+      <h2>🎯 모션 인식 테스트 <span style="font-size:0.72rem;color:#70a1ff;font-weight:700;">v5.1.0</span></h2>
       <span id="test-progress-badge" style="font-size:0.78rem;font-weight:800;color:#2ed573;">0 / 7 완료</span>
     </header>
 
@@ -270,7 +270,7 @@
   <!-- ==================== 4. 2~4P WEBRTC MULTIPLAYER LOBBY ==================== -->
   <section id="lobby-screen" class="screen">
     <header class="top-nav-header">
-      <button id="btn-lobby-back" class="btn-ghost">← 타이틀</button>
+      <button id="btn-lobby-back" class="btn-ghost">🏠 메인</button>
       <h2>🌐 2~4인 WebRTC 멀티플레이</h2>
       <span id="lobby-role-badge" style="font-size:0.74rem;font-weight:800;color:#a29bfe;">대기실</span>
     </header>
@@ -372,8 +372,9 @@
           <button id="btn-stand-hud" class="btn-ghost" title="원거리 대형 HUD 전환">📺 대형</button>
           <button id="btn-bgm-theme" class="btn-ghost active-toggle" title="전투 BGM 주제곡 전환 (자동 / 셔플 / 6종 테마)">🎵 자동</button>
           <button id="btn-mute" class="btn-ghost" title="전체 소리 켜기/끄기">🔊</button>
-          <button id="btn-hud-test" class="btn-ghost">🎯</button>
-          <button id="btn-pause" class="btn-ghost">⏸</button>
+          <button id="btn-hud-test" class="btn-ghost" title="모션 인식 테스트">🎯</button>
+          <button id="btn-pause" class="btn-ghost" title="일시정지">⏸</button>
+          <button id="btn-hud-home" class="btn-ghost" title="메인 타이틀로 돌아가기">🏠 메인</button>
         </div>
       </div>
 
@@ -428,6 +429,7 @@
           <button id="btn-train-autosuper" class="btn-ghost active-toggle">⚡ 기무한</button>
           <button id="btn-train-reset" class="btn-ghost">💚 리셋</button>
           <button id="btn-train-exit" class="btn-ghost">🥋 변경</button>
+          <button id="btn-train-home" class="btn-ghost">🏠 메인</button>
         </div>
         <div class="training-log" id="training-log">자유롭게 기술·콤보·모션을 연습하세요!</div>
       </div>
@@ -490,8 +492,11 @@
   <!-- ==================== 6. COMPREHENSIVE GAME MANUAL / GUIDE SCREEN ==================== -->
   <section id="guide-screen" class="screen">
     <header class="top-nav-header">
-      <button id="btn-guide-back" class="btn-ghost">← 돌아가기</button>
-      <h2>📖 MOTION FIGHTER 2 상세 설명서 <span style="font-size:0.72rem;color:#70a1ff;">v5.0.0</span></h2>
+      <div style="display:flex;gap:6px;">
+        <button id="btn-guide-back" class="btn-ghost">← 돌아가기</button>
+        <button id="btn-guide-home" class="btn-ghost">🏠 메인</button>
+      </div>
+      <h2>📖 MOTION FIGHTER 2 상세 설명서 <span style="font-size:0.72rem;color:#70a1ff;">v5.1.0</span></h2>
       <button id="btn-guide-go-training" class="btn-ghost" style="color:#ffd32a;">🥊 바로 연습</button>
     </header>
 
@@ -595,7 +600,7 @@
   <!-- ==================== PAUSE MODAL ==================== -->
   <div class="modal-backdrop" id="pause-modal">
     <div class="modal-card">
-      <h3>⏸ 일시정지 <span style="font-size:0.78rem;color:#70a1ff;">v5.0.0</span></h3>
+      <h3>⏸ 일시정지 <span style="font-size:0.78rem;color:#70a1ff;">v5.1.0</span></h3>
       <p>조작 모드·전신 프리셋·전투 BGM 테마를 변경할 수 있습니다.</p>
       <button id="btn-resume" class="btn-primary">▶ 계속하기</button>
       <div style="display:grid;grid-template-columns:1.3fr 1fr;gap:8px;">
@@ -651,6 +656,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=5.0.0"></script>
+  <script type="module" src="./js/main.js?v=5.1.0"></script>
 </body>
 </html>

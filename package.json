@@ -1,6 +1,6 @@
 {
   "name": "motion-fighter-2",
-  "version": "5.0.0",
+  "version": "5.1.0",
   "description": "Motion Fighter 2 — 6 Characters, 4 Stages, Hand/Upper/Full-Body Pose Capture, 2-4P WebRTC Multiplayer",
   "type": "module",
   "scripts": {
