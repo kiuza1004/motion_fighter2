@@ -4,8 +4,8 @@
  * - 폴백: 모듈 워커 미지원 구형 브라우저에서는 메인 스레드 시분할 추론으로 자동 전환
  */
 
-import { HandVisionProcessor } from "./handVision.js?v=4.2.0";
-import { PoseVisionProcessor } from "./poseVision.js?v=4.2.0";
+import { HandVisionProcessor } from "./handVision.js?v=4.3.0";
+import { PoseVisionProcessor } from "./poseVision.js?v=4.3.0";
 
 const TASKS_VISION_CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const TASKS_VISION_WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
@@ -32,7 +32,7 @@ export const CAPTURE_PRESETS = {
     name: "스탠드 전신 (2.0m)",
     shortName: "전신 2.0m",
     distance: "거치대 2.0m",
-    desc: "전신 2.0m 액션 모드: 왼손 들기(약), 다리 킥/오른손(강), 양손 장풍 모으기(특수), X자 가드, 만세(필살), 사이드 스텝(회피), 제자리 점프/고개 들기(점프)",
+    desc: "전신 2.0m 피트니스 액션: 사이드 펀치(약), 다리 킥 전용(강), T자 기폭발(특수), 스쿼트 가드, ★스타 포즈(필살), 사이드 스텝(회피), 제자리 점프 + 실시간 칼로리 트래커!",
     standHud: true
   }
 };
@@ -127,7 +127,7 @@ export class VisionManager {
     }
 
     try {
-      const w = new Worker(new URL("./vision.worker.js?v=4.2.0", import.meta.url), { type: "module" });
+      const w = new Worker(new URL("./vision.worker.js?v=4.3.0", import.meta.url), { type: "module" });
       w.onmessage = (e) => this._handleWorkerMessage(e.data);
       w.onerror = (err) => {
         console.warn("Vision Web Worker error, falling back to main thread:", err);

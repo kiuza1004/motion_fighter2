@@ -1,14 +1,23 @@
 /**
- * 스탠드 상반신(1.2m) / 전신(2.0m) 초고인식 모션캡처 엔진 (MediaPipe PoseLandmarker) — v4.2.0
+ * 스탠드 상반신(1.2m) / 전신(2.0m) 완전 차별화 모션캡처 엔진 (MediaPipe PoseLandmarker) — v4.3.0
  *
- * [공통 무중복 7종 체계]
- *  1. 약공격 (jab)     : 왼손(초록 점)만 어깨 위로 가볍게 들기 (반대손이 가슴/배에 있어도 OK!)
- *  2. 강공격 (kick)    : [1.2m] 오른손(주황 점) 들기 / [2.0m] 한쪽 다리 옆·위로 킥! (또는 오른손 들기)
- *  3. 특수기 (hadoken) : 양손을 가슴·턱 앞으로 모으기 (장풍 자세)
- *  4. 가드 (guard)     : 양팔을 가슴 앞에서 X자로 교차하기
- *  5. 필살기 (super)   : 양손을 머리 위로 만세! (손목이 화면 상단 밖으로 살짝 나가도 인식!)
- *  6. 회피 (dodge)     : [1.2m] 상체 좌·우 스웨이 / [2.0m] 좌·우 사이드 스텝
- *  7. 점프 (jump)      : [1.2m] 고개를 아래에서 위로 들기 / [2.0m] 제자리 점프 또는 고개 들기
+ * [🧍 상반신 1.2m — 저피로·초고인식 간편 모드]
+ *  1. 약공격 (jab)     : 왼손(초록) 어깨 위 가볍게 들기
+ *  2. 강공격 (kick)    : 오른손(주황) 어깨 위 가볍게 들기
+ *  3. 특수기 (hadoken) : 양손 가슴·턱 앞 모으기 (장풍)
+ *  4. 가드 (guard)     : 양팔 가슴 앞 X자 교차
+ *  5. 필살기 (super)   : 양손 머리 위 만세
+ *  6. 회피 (dodge)     : 상체 좌·우 스웨이
+ *  7. 점프 (jump)      : 고개 아래→위로 들기 (턱 치켜들기)
+ *
+ * [🏃 전신 2.0m — 리얼 격투·피트니스 전용 모드 (2.0m 넓은 화각 특화)]
+ *  1. 약공격 (jab)     : 좌/우 팔 옆으로 쭉 뻗어 사이드 펀치! (원-투 교대 연타 지원)
+ *  2. 강공격 (kick)    : 실제 다리 킥 전용! (왼발·오른발 앞/옆차기·니킥)
+ *  3. 특수기 (hadoken) : 양팔 좌우 끝까지 T자 기폭발!
+ *  4. 가드 (guard)     : 스쿼트(무릎 굽혀 앉기) 로우 가드 (+ X자 가드 병행)
+ *  5. 필살기 (super)   : 전신 대자(★ 스타 포즈: 양팔 만세 + 양다리 넓게 벌리기!)
+ *  6. 회피 (dodge)     : 발을 옮기는 진짜 좌·우 사이드 스텝
+ *  7. 점프 (jump)      : 두 발 제자리 점프 전용! (어깨+머리 동시 수직 상승)
  */
 
 const POSE_CONNECTIONS_UPPER = [
@@ -21,14 +30,24 @@ const POSE_CONNECTIONS_FULL = [
   [23, 25], [25, 27], [24, 26], [26, 28], [27, 31], [28, 32]
 ];
 
-const POSE_ACTION_KR = {
+const POSE_ACTION_KR_UPPER = {
   jab: "👊 왼손 들기 (약공격)",
-  kick: "🦵 강공격!",
+  kick: "🦵 오른손 들기 (강공격)",
   hadoken: "🌀 양손 장풍 모으기 (특수기)",
   guard: "🛡 X자 크로스 가드",
   super: "🔥 양손 만세 (필살기)",
-  jump: "⬆ 점프!",
-  None: "🟢 대기 중 (중립 안정)"
+  jump: "⬆ 고개 위로 들기 (점프!)",
+  None: "🟢 대기 중 (상반신 안정)"
+};
+
+const POSE_ACTION_KR_FULL = {
+  jab: "🥊 사이드 펀치 (약공격)",
+  kick: "🦵 FULL BODY KICK! (다리 강공격)",
+  hadoken: "🌀 양팔 T자 기폭발 (특수기)",
+  guard: "🛡 스쿼트 / X자 가드",
+  super: "★ 전신 스타 포즈 (필살기!)",
+  jump: "⬆ FULL JUMP! (제자리 점프)",
+  None: "🟢 대기 중 (전신 피트니스 안정)"
 };
 
 const CORE_VIS = 0.55;
@@ -169,12 +188,15 @@ export class PoseVisionProcessor {
 
     this.latches = {
       jab: true,
+      jabL: true,
+      jabR: true,
       kick: true,
       hadoken: true,
       super: true,
       dodge: true,
       jump: true
     };
+    this.isSquatting = false;
 
     this.swayStreakDir = 0;
     this.swayStreakCount = 0;
@@ -309,8 +331,12 @@ export class PoseVisionProcessor {
     const shoulderSign = Math.sign(ls.x - rs.x) || 1;
     const hipsValid = isPointValid(lh, 0.45, -0.05) && isPointValid(rh, 0.45, -0.05);
     const hipMidY = hipsValid ? (lh.y + rh.y) * 0.5 : (shoulderMidY + shoulderW * 1.45);
+    const anklesValid = isArmPointTracked(la, 0.40) && isArmPointTracked(ra, 0.40);
+    const ankleSpan = anklesValid ? Math.abs(la.x - ra.x) : null;
     const bodyCenterX = (this.preset === "full" && hipsValid)
-      ? (shoulderMidX * 0.5 + (lh.x + rh.x) * 0.25)
+      ? (anklesValid
+        ? (shoulderMidX * 0.4 + (lh.x + rh.x) * 0.2 + (la.x + ra.x) * 0.1)
+        : (shoulderMidX * 0.5 + (lh.x + rh.x) * 0.25))
       : shoulderMidX;
     const earsValid = isPointValid(le, 0.42, -0.02) && isPointValid(re, 0.42, -0.02);
     const earMidY = earsValid ? (le.y + re.y) * 0.5 : null;
@@ -323,9 +349,11 @@ export class PoseVisionProcessor {
         centerX: bodyCenterX,
         shoulderW,
         shoulderMidY,
+        hipMidY: hipsValid ? hipMidY : null,
         noseY: nose.y,
         neckLen,
         earToNose,
+        ankleSpan,
         lKneeY: isArmPointTracked(lk, 0.42) ? lk.y : null,
         rKneeY: isArmPointTracked(rk, 0.42) ? rk.y : null,
         lAnkleY: isArmPointTracked(la, 0.42) ? la.y : null,
@@ -342,9 +370,11 @@ export class PoseVisionProcessor {
           centerX: avg(this.calibSamples.map(s => s.centerX)),
           shoulderW: avg(this.calibSamples.map(s => s.shoulderW)),
           shoulderMidY: avg(this.calibSamples.map(s => s.shoulderMidY)),
+          hipMidY: optAvg("hipMidY"),
           noseY: avg(this.calibSamples.map(s => s.noseY)),
           neckLen: avg(this.calibSamples.map(s => s.neckLen)),
           earToNose: optAvg("earToNose"),
+          ankleSpan: optAvg("ankleSpan"),
           lKneeY: optAvg("lKneeY"),
           rKneeY: optAvg("rKneeY"),
           lAnkleY: optAvg("lAnkleY"),
@@ -417,59 +447,111 @@ export class PoseVisionProcessor {
       lw.y >= nose.y - shoulderW * 0.14 && lw.y <= hipMidY - shoulderW * 0.04 &&
       rw.y >= nose.y - shoulderW * 0.14 && rw.y <= hipMidY - shoulderW * 0.04;
 
-    // 4. 5 Mutually-Exclusive Upper-Body Arm Poses (Zero Overlap!)
+    // 4. Preset-Specific Mutually-Exclusive Action Recognition (Upper 1.2m vs Full 2.0m!)
     let detected = "None";
+    let fullStyle = null;
+    this.isSquatting = false;
 
-    // 4a. SUPER — 양손 머리 위로 만세! (두 손 모두 코보다 위 + 손목 벌어짐)
-    const isSuperPose = lAboveHead && rAboveHead && (!bothOk || wristDist > shoulderW * 0.42);
-    if (!isSuperPose && (!lOk || lw.y > nose.y + shoulderW * 0.05) && (!rOk || rw.y > nose.y + shoulderW * 0.05)) {
-      this.latches.super = true;
-    }
-
-    // 4b. GUARD — 양팔 가슴 앞 X자 교차
-    const isGuardPose = wristsCrossedX && wristsInChestBand;
-
-    // 4c. HADOKEN — 양손 가슴/턱 앞 모으기 (장풍 합장 자세 — 책상 위 휴식 y > shoulderMidY+0.48*W 배제, X교차 배제!)
-    const wristsInHadokenY = bothOk &&
-      lw.y >= nose.y - shoulderW * 0.12 && lw.y <= shoulderMidY + shoulderW * 0.48 &&
-      rw.y >= nose.y - shoulderW * 0.12 && rw.y <= shoulderMidY + shoulderW * 0.48;
-    const isHadokenPose = bothOk && !wristsCrossedX && wristDist <= shoulderW * 0.58 && wristsInHadokenY;
-    if (!isHadokenPose && (wristDist > shoulderW * 0.68 || (lNotUp && rNotUp))) {
-      this.latches.hadoken = true;
-    }
-
-    // 4d. JAB — 왼손(초록)만 어깨 위로 가볍게 들기! (반대손이 가슴/배에 편하게 있어도 즉시 발동!)
-    const isJabPose = !wristsCrossedX && lUp && (rNotUp || (rOk && lOk && rw.y - lw.y >= shoulderW * 0.22));
-    if (lNotUp) this.latches.jab = true;
-
-    // 4e. KICK — [1.2m] 오른손 들기 | [2.0m 전신] 한쪽 다리 옆/위로 킥! (또는 오른손 들기)
-    let isLegKickPose = false;
     if (this.preset === "full") {
+      /* ==================== FULL-BODY 2.0m EXCLUSIVE REAL ACTION SCHEME ==================== */
+      // 4a. STAR SUPER — 전신 대자(★ 스타 포즈: 양팔 머리 위 만세 + 양다리 넓게 벌리기!)
+      const kneesValid = isArmPointTracked(lk, 0.42) && isArmPointTracked(rk, 0.42);
+      const legSpan = anklesValid ? ankleSpan : (kneesValid ? Math.abs(lk.x - rk.x) : null);
+      const baseSpan = this.baseline.ankleSpan || shoulderW * 0.80;
+      const legsWide = legSpan === null || legSpan >= Math.max(shoulderW * 1.12, baseSpan * 1.32);
+      const isStarSuper = lAboveHead && rAboveHead && (!bothOk || wristDist > shoulderW * 0.46) && legsWide;
+      if (!isStarSuper && (!lOk || lw.y > nose.y + shoulderW * 0.05) && (!rOk || rw.y > nose.y + shoulderW * 0.05)) {
+        this.latches.super = true;
+      }
+
+      // 4b. SQUAT GUARD (+ X-Cross Guard) — 무릎 굽혀 앉기 로우 가드!
+      const shoulderDrop = shoulderMidY - this.baseline.shoulderMidY;
+      const hipDrop = (hipsValid && this.baseline.hipMidY !== null) ? (hipMidY - this.baseline.hipMidY) : shoulderDrop;
+      const isSquatGuard = shoulderDrop >= shoulderW * 0.22 && hipDrop >= shoulderW * 0.20;
+      const isXGuard = wristsCrossedX && wristsInChestBand;
+      const isGuardPose = isSquatGuard || isXGuard;
+      this.isSquatting = isSquatGuard;
+
+      // 4c. T-POSE HADOKEN — 양팔 좌우 끝까지 T자 기폭발! (2.0m 넓은 화각 전용)
+      const lOutX = lOk && (lw.x - ls.x) * shoulderSign >= shoulderW * 0.68 && Math.abs(lw.y - shoulderMidY) <= shoulderW * 0.52;
+      const rOutX = rOk && (rs.x - rw.x) * shoulderSign >= shoulderW * 0.68 && Math.abs(rw.y - shoulderMidY) <= shoulderW * 0.52;
+      const totalSpanX = bothOk ? Math.abs(lw.x - rw.x) : 0;
+      const isTPoseHadoken = lOutX && rOutX && totalSpanX >= shoulderW * 2.15;
+      if (!isTPoseHadoken && totalSpanX < shoulderW * 1.70) {
+        this.latches.hadoken = true;
+      }
+
+      // 4d. REAL LEG KICK ONLY — 실제 다리 킥 전용! (왼발·오른발 앞차기/옆차기/니킥, 팔로는 발동 안 함)
       const checkLegKick = (hip, knee, ankle, baseKneeY, baseAnkleY) => {
         const kOk = isArmPointTracked(knee, 0.42);
         const aOk = isArmPointTracked(ankle, 0.40);
         const kRise = (kOk && baseKneeY !== null) ? (baseKneeY - knee.y) : 0;
         const aRise = (aOk && baseAnkleY !== null) ? (baseAnkleY - ankle.y) : 0;
         const sideSwing = (aOk && isArmPointTracked(hip, 0.42)) ? Math.abs(ankle.x - hip.x) : 0;
-        return (kRise >= shoulderW * 0.42) ||
-               (aRise >= shoulderW * 0.55) ||
-               (sideSwing >= shoulderW * 0.65 && aRise >= shoulderW * 0.24);
+        return (kRise >= shoulderW * 0.40) ||
+               (aRise >= shoulderW * 0.52) ||
+               (sideSwing >= shoulderW * 0.62 && aRise >= shoulderW * 0.22);
       };
-      const lLegKick = checkLegKick(lh, lk, la, this.baseline.lKneeY, this.baseline.lAnkleY);
-      const rLegKick = checkLegKick(rh, rk, ra, this.baseline.rKneeY, this.baseline.rAnkleY);
-      isLegKickPose = lLegKick || rLegKick;
-    }
-    const isRightHandKick = !wristsCrossedX && rUp && (lNotUp || (lOk && rOk && lw.y - rw.y >= shoulderW * 0.22));
-    const isKickPose = isLegKickPose || isRightHandKick;
-    if (!isLegKickPose && rNotUp) this.latches.kick = true;
+      const isLegKickPose = !isSquatGuard && (
+        checkLegKick(lh, lk, la, this.baseline.lKneeY, this.baseline.lAnkleY) ||
+        checkLegKick(rh, rk, ra, this.baseline.rKneeY, this.baseline.rAnkleY)
+      );
+      if (!isLegKickPose) this.latches.kick = true;
 
-    // Priority Resolution (in full-body 2.0m, real leg kick beats balance arm raises!)
-    if (isSuperPose) detected = "super";
-    else if (isGuardPose) detected = "guard";
-    else if (isHadokenPose) detected = "hadoken";
-    else if (isLegKickPose) detected = "kick";
-    else if (isJabPose) detected = "jab";
-    else if (isRightHandKick) detected = "kick";
+      // 4e. SIDE PUNCH JAB — 한쪽 팔 옆으로 쭉 뻗어 복싱 사이드 펀치! (좌/우 개별 래치로 원-투 연타)
+      const lArmBack = !lOk || (lw.x - ls.x) * shoulderSign < shoulderW * 0.48;
+      const rArmBack = !rOk || (rs.x - rw.x) * shoulderSign < shoulderW * 0.48;
+      if (lArmBack) this.latches.jabL = true;
+      if (rArmBack) this.latches.jabR = true;
+      const isLeftPunch = lOutX && !rOutX && !wristsCrossedX && this.latches.jabL;
+      const isRightPunch = rOutX && !lOutX && !wristsCrossedX && this.latches.jabR;
+      const isSidePunchJab = (lOutX && !rOutX && !wristsCrossedX) || (rOutX && !lOutX && !wristsCrossedX);
+
+      // Priority Resolution (Leg kick beats balance arm extension!)
+      if (isStarSuper) { detected = "super"; fullStyle = "starSuper"; }
+      else if (isGuardPose) { detected = "guard"; fullStyle = isSquatGuard ? "squatGuard" : "xGuard"; }
+      else if (isTPoseHadoken) { detected = "hadoken"; fullStyle = "tPose"; }
+      else if (isLegKickPose) { detected = "kick"; fullStyle = "legKick"; }
+      else if (isSidePunchJab) {
+        detected = "jab";
+        fullStyle = isLeftPunch ? "sidePunchL" : isRightPunch ? "sidePunchR" : "sidePunch";
+        // Sync jab latch with whichever arm is punching so alternating L-R punches fire back-to-back!
+        this.latches.jab = isLeftPunch || isRightPunch;
+      }
+    } else {
+      /* ==================== UPPER-BODY 1.2m EFFORTLESS SCHEME ==================== */
+      // 4a. SUPER — 양손 머리 위로 만세!
+      const isSuperPose = lAboveHead && rAboveHead && (!bothOk || wristDist > shoulderW * 0.42);
+      if (!isSuperPose && (!lOk || lw.y > nose.y + shoulderW * 0.05) && (!rOk || rw.y > nose.y + shoulderW * 0.05)) {
+        this.latches.super = true;
+      }
+
+      // 4b. GUARD — 양팔 가슴 앞 X자 교차
+      const isGuardPose = wristsCrossedX && wristsInChestBand;
+
+      // 4c. HADOKEN — 양손 가슴/턱 앞 모으기 (장풍 합장 자세)
+      const wristsInHadokenY = bothOk &&
+        lw.y >= nose.y - shoulderW * 0.12 && lw.y <= shoulderMidY + shoulderW * 0.48 &&
+        rw.y >= nose.y - shoulderW * 0.12 && rw.y <= shoulderMidY + shoulderW * 0.48;
+      const isHadokenPose = bothOk && !wristsCrossedX && wristDist <= shoulderW * 0.58 && wristsInHadokenY;
+      if (!isHadokenPose && (wristDist > shoulderW * 0.68 || (lNotUp && rNotUp))) {
+        this.latches.hadoken = true;
+      }
+
+      // 4d. JAB — 왼손(초록)만 어깨 위로 가볍게 들기!
+      const isJabPose = !wristsCrossedX && lUp && (rNotUp || (rOk && lOk && rw.y - lw.y >= shoulderW * 0.22));
+      if (lNotUp) this.latches.jab = true;
+
+      // 4e. KICK — 오른손(주황)만 어깨 위로 가볍게 들기!
+      const isKickPose = !wristsCrossedX && rUp && (lNotUp || (lOk && rOk && lw.y - rw.y >= shoulderW * 0.22));
+      if (rNotUp) this.latches.kick = true;
+
+      if (isSuperPose) detected = "super";
+      else if (isGuardPose) detected = "guard";
+      else if (isHadokenPose) detected = "hadoken";
+      else if (isJabPose) detected = "jab";
+      else if (isKickPose) detected = "kick";
+    }
 
     if (detected === this.actionStreakName && detected !== "None") {
       this.actionStreakCount++;
@@ -482,18 +564,22 @@ export class PoseVisionProcessor {
       this.confirmedAction = "None";
     }
 
-    // Instant snappy trigger (1 frame for Left/Right hand raises, 2 frames for Guard/Hadoken/Super)
+    // Instant snappy trigger (1 frame for Jab/Kick, 2 frames for Guard/Hadoken/Super)
     const neededFrames =
       (detected === "jab" || detected === "kick") ? 1 : 2;
 
     if (detected !== "None" && this.actionStreakCount >= neededFrames) {
       this.confirmedAction = detected;
       if (detected === "guard") {
-        onConfirmedAction?.("guard", { continuous: true });
+        onConfirmedAction?.("guard", { continuous: true, fullStyle });
       } else if (this.latches[detected] && (nowMs - this.lastActionTime > 240)) {
         this.latches[detected] = false;
+        if (this.preset === "full" && detected === "jab") {
+          if (fullStyle === "sidePunchL") this.latches.jabL = false;
+          else if (fullStyle === "sidePunchR") this.latches.jabR = false;
+        }
         this.lastActionTime = nowMs;
-        onConfirmedAction?.(detected, { continuous: false });
+        onConfirmedAction?.(detected, { continuous: false, fullStyle });
       }
     } else if (detected === "None") {
       this.confirmedAction = "None";
@@ -523,10 +609,13 @@ export class PoseVisionProcessor {
     if (this.swayStreakCount >= 2 && this.latches.dodge && (nowMs - this.lastSwayTime > 400)) {
       this.latches.dodge = false;
       this.lastSwayTime = nowMs;
-      onConfirmedAction?.(swayDir < 0 ? "dodgeLeft" : "dodgeRight", { offset: this.lastCenterOffset });
+      onConfirmedAction?.(swayDir < 0 ? "dodgeLeft" : "dodgeRight", {
+        offset: this.lastCenterOffset,
+        fullStyle: this.preset === "full" ? "sideStep" : null
+      });
     }
 
-    // 6. Head-Lift Jump: 고개를 아래에서 위로 들기 (턱 치켜들기 — Down->Up Sweep OR Direct Chin-Up!)
+    // 6. Jump (1.2m Upper: Head-Lift Chin-Up | 2.0m Full: Real Two-Foot Vertical Hop ONLY!)
     const neckLift = neckLen - this.baseline.neckLen;
     if (earsValid && this.baseline.earToNose === null) {
       this.baseline.earToNose = earToNose;
@@ -539,7 +628,6 @@ export class PoseVisionProcessor {
       : neckLift;
     this.lastHeadLift = headLift;
 
-    // Track recent 800ms head-lift window to reward natural "아래에서 위로 휙 들기 (Down -> Up)" motion!
     this.headLiftHistory.push({ t: nowMs, v: headLift });
     const winCutoff = nowMs - 800;
     while (this.headLiftHistory.length > 0 && this.headLiftHistory[0].t < winCutoff) {
@@ -551,50 +639,55 @@ export class PoseVisionProcessor {
     }
 
     const liftThresh = shoulderW * this.headLiftRatio;
-    // Pattern A: Direct chin-up lift above neutral
     const isDirectChinUp = headLift >= liftThresh;
-    // Pattern B: Down-to-Up sweep (dipped slightly down, then lifted clearly ABOVE neutral!)
     const isDownToUpSweep =
       recentMinLift <= -liftThresh * 0.42 &&
       headLift >= liftThresh * 0.46 &&
       (headLift - recentMinLift) >= liftThresh * 1.08;
 
-    // Full-body 2.0m ALSO accepts real vertical hop (both shoulders + nose rise together!)
     const bodyJumpRise = this.baseline.shoulderMidY - shoulderMidY;
     const noseJumpRise = this.baseline.noseY - nose.y;
-    const isFullBodyHop = this.preset === "full" &&
-      bodyJumpRise >= shoulderW * 0.22 &&
-      noseJumpRise >= shoulderW * 0.20;
+    const isFullBodyHop = bodyJumpRise >= shoulderW * 0.22 && noseJumpRise >= shoulderW * 0.20;
 
-    const isHeadJumping = isDirectChinUp || isDownToUpSweep || isFullBodyHop;
-    this.headLiftActive = isHeadJumping;
+    // Strict differentiation: Full-body 2.0m uses real vertical hop; Upper-body 1.2m uses head-lift!
+    const isJumpingNow = this.preset === "full" ? isFullBodyHop : (isDirectChinUp || isDownToUpSweep);
+    this.headLiftActive = isJumpingNow;
 
-    if (headLift < liftThresh * 0.35 && (!isFullBodyHop && bodyJumpRise < shoulderW * 0.10)) {
+    const canResetJump = this.preset === "full"
+      ? (bodyJumpRise < shoulderW * 0.10)
+      : (headLift < liftThresh * 0.35);
+
+    if (canResetJump) {
       this.latches.jump = true;
-      // Gently track tiny posture drift ONLY when head & body are calmly near neutral
-      if (Math.abs(headLift) < liftThresh * 0.25 && Math.abs(bodyJumpRise) < shoulderW * 0.08 && detected === "None") {
+      if (Math.abs(headLift) < liftThresh * 0.25 && Math.abs(bodyJumpRise) < shoulderW * 0.08 && !this.isSquatting && detected === "None") {
         this.baseline.shoulderMidY = this.baseline.shoulderMidY * 0.996 + shoulderMidY * 0.004;
         this.baseline.noseY = this.baseline.noseY * 0.996 + nose.y * 0.004;
         this.baseline.neckLen = this.baseline.neckLen * 0.996 + neckLen * 0.004;
+        if (hipsValid && this.baseline.hipMidY !== null) {
+          this.baseline.hipMidY = this.baseline.hipMidY * 0.996 + hipMidY * 0.004;
+        }
         if (earsValid && this.baseline.earToNose !== null) {
           this.baseline.earToNose = this.baseline.earToNose * 0.996 + earToNose * 0.004;
         }
       }
     }
 
-    if (isHeadJumping) this.jumpStreakCount++;
+    if (isJumpingNow) this.jumpStreakCount++;
     else this.jumpStreakCount = 0;
 
-    let finalLabel = POSE_ACTION_KR[detected] || "🟢 대기 중 (중립 안정)";
-    // Snappy 1-frame trigger on confirmed chin-up / down-to-up sweep!
+    const labelTable = this.preset === "full" ? POSE_ACTION_KR_FULL : POSE_ACTION_KR_UPPER;
+    let finalLabel = labelTable[detected] || labelTable.None;
     if (this.jumpStreakCount >= 1 && this.latches.jump && (nowMs - this.lastJumpTime > 400)) {
       this.latches.jump = false;
       this.lastJumpTime = nowMs;
       this.headLiftHistory.length = 0;
-      finalLabel = POSE_ACTION_KR.jump;
-      onConfirmedAction?.("jump", { lift: headLift });
-    } else if (isHeadJumping) {
-      finalLabel = POSE_ACTION_KR.jump;
+      finalLabel = labelTable.jump;
+      onConfirmedAction?.("jump", {
+        lift: this.preset === "full" ? bodyJumpRise : headLift,
+        fullStyle: this.preset === "full" ? "fullJump" : null
+      });
+    } else if (isJumpingNow) {
+      finalLabel = labelTable.jump;
     }
 
     const offsetPct = Math.round(this.lastCenterOffset * 100);

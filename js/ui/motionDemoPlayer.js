@@ -27,13 +27,13 @@ const DEMO_META = {
     jump:    { title: "점프 — 고개 아래에서 위로 들기!",     tip: "고개를 살짝 숙였다가 위로 휙 들거나 턱을 위로 치켜드세요!", color: "#18dcff" }
   },
   full: {
-    jab:     { title: "약공격 — 왼손(초록) 가볍게 들기!",    tip: "왼손만 어깨 위로 가볍게 올렸다 내리세요",               color: "#2ed573" },
-    kick:    { title: "강공격 — 다리 옆/위로 킥!",          tip: "한쪽 무릎이나 다리를 옆·위로 높게 차올리세요 (오른손도 가능)", color: "#ffa502" },
-    hadoken: { title: "특수기 — 양손 장풍 모으기!",          tip: "양손을 가슴·턱 앞에서 박수치듯 가까이 모으세요!",       color: "#00d2d3" },
-    guard:   { title: "가드 — 가슴 앞 X자 교차!",            tip: "양팔을 가슴 앞에서 X자로 교차해 방어하세요",            color: "#70a1ff" },
-    super:   { title: "필살기 — 양손 머리 위 만세!",         tip: "양손을 머리 위로 활짝 벌려 만세하세요",                 color: "#ffd32a" },
-    dodge:   { title: "좌/우 회피 — 사이드 스텝",            tip: "초록 기준선에서 발을 옮겨 좌/우로 이동하세요",          color: "#a29bfe" },
-    jump:    { title: "점프 — 제자리 점프 / 고개 들기!",     tip: "제자리 점프 또는 고개를 아래에서 위로 들어도 발동!",    color: "#18dcff" }
+    jab:     { title: "약공격 — 좌/우 사이드 펀치!",         tip: "한쪽 팔을 옆으로 쭉 뻗어 펀치하세요 (원-투 교대 연타!)", color: "#2ed573" },
+    kick:    { title: "강공격 — 실제 다리 킥 전용!",          tip: "한쪽 무릎이나 다리를 옆·위로 높게 차올리세요!",          color: "#ffa502" },
+    hadoken: { title: "특수기 — 양팔 T자 기폭발!",            tip: "양팔을 좌우 수평으로 끝까지 쭉 펼쳐 기를 폭발시키세요!", color: "#00d2d3" },
+    guard:   { title: "가드 — 스쿼트 로우 가드!",             tip: "무릎을 굽혀 스쿼트 자세로 앉거나 가슴 앞 X자 가드!",     color: "#70a1ff" },
+    super:   { title: "필살기 — ★ 전신 스타 포즈!",           tip: "양팔 만세 + 양다리 넓게 벌려 전신 대자(★) 포즈!",       color: "#ffd32a" },
+    dodge:   { title: "좌/우 회피 — 진짜 사이드 스텝",        tip: "초록 기준선에서 발을 옮겨 좌/우로 크게 이동하세요",      color: "#a29bfe" },
+    jump:    { title: "점프 — 두 발 제자리 점프!",            tip: "두 발이 바닥에서 뜨도록 제자리에서 점프하세요!",         color: "#18dcff" }
   }
 };
 
@@ -283,8 +283,10 @@ export class MotionDemoPlayer {
 
     let offsetX = 0;
     let jumpY = 0;
+    let squatDrop = 0;
     let headPitchOffset = 0; // Negative = look up (chin up), Positive = look down
     if (this.action === "dodge") offsetX = Math.sin(phase * Math.PI * 2) * 58;
+    else if (this.action === "guard" && isFull) squatDrop = k * 24;
     else if (this.action === "jump") {
       if (isFull) {
         jumpY = -k * 34;
@@ -307,7 +309,7 @@ export class MotionDemoPlayer {
 
     const cx = baseCx + offsetX;
     const scale = isFull ? 0.85 : 1.10;
-    const hipY = isFull ? (floorY - 46 + jumpY) : (floorY + 10 + jumpY);
+    const hipY = isFull ? (floorY - 46 + jumpY + squatDrop) : (floorY + 10 + jumpY);
     const shY = hipY - 42 * scale;
     const headY = shY - 19 * scale;
     const shHalf = 19 * scale;
@@ -337,10 +339,17 @@ export class MotionDemoPlayer {
     let lFoot = { x: lHip.x + 5, y: floorY + jumpY };
 
     if (this.action === "jab") {
-      // Left Hand (screen-left in mirrored view -> rSh side on viewer's left!) rises easily above shoulder!
-      rEl = { x: lerp(rEl.x, rSh.x - 16 * scale, k), y: lerp(rEl.y, shY + 4 * scale, k) };
-      rWr = { x: lerp(rWr.x, rSh.x - 14 * scale, k), y: lerp(rWr.y, headY + 2 * scale, k) };
-      this._drawTargetRing(ctx, rSh.x - 14 * scale, headY + 2 * scale, accent, k);
+      if (isFull) {
+        // Full-body 2.0m: Straight Horizontal Side Punch!
+        lEl = { x: lerp(lEl.x, lSh.x + 34 * scale, k), y: lerp(lEl.y, shY + 2 * scale, k) };
+        lWr = { x: lerp(lWr.x, lSh.x + 68 * scale, k), y: lerp(lWr.y, shY + 2 * scale, k) };
+        this._drawTargetRing(ctx, lSh.x + 68 * scale, shY + 2 * scale, accent, k);
+      } else {
+        // Upper 1.2m: Left Hand (screen-left) rises easily above shoulder!
+        rEl = { x: lerp(rEl.x, rSh.x - 16 * scale, k), y: lerp(rEl.y, shY + 4 * scale, k) };
+        rWr = { x: lerp(rWr.x, rSh.x - 14 * scale, k), y: lerp(rWr.y, headY + 2 * scale, k) };
+        this._drawTargetRing(ctx, rSh.x - 14 * scale, headY + 2 * scale, accent, k);
+      }
     } else if (this.action === "kick") {
       if (isFull) {
         // Full-body 2.0m: Taekwondo side/high leg kick!
@@ -350,23 +359,40 @@ export class MotionDemoPlayer {
         rWr = { x: lerp(rWr.x, rSh.x - 24 * scale, k), y: lerp(rWr.y, shY + 8 * scale, k) };
         this._drawTargetRing(ctx, lHip.x + 56 * scale, hipY - 12 * scale, accent, k);
       } else {
-        // Upper 1.2m: Right Hand (screen-right in mirrored view -> lSh side on viewer's right!) rises easily above shoulder!
+        // Upper 1.2m: Right Hand (screen-right) rises easily above shoulder!
         lEl = { x: lerp(lEl.x, lSh.x + 16 * scale, k), y: lerp(lEl.y, shY + 4 * scale, k) };
         lWr = { x: lerp(lWr.x, lSh.x + 14 * scale, k), y: lerp(lWr.y, headY + 2 * scale, k) };
         this._drawTargetRing(ctx, lSh.x + 14 * scale, headY + 2 * scale, accent, k);
       }
     } else if (this.action === "hadoken") {
-      // Both Hands Brought Together (Hadoken Clap!) right in front of chest!
-      lEl = { x: lerp(lEl.x, lSh.x + 10 * scale, k), y: lerp(lEl.y, shY + 18 * scale, k) };
-      lWr = { x: lerp(lWr.x, cx + 5 * scale, k),     y: lerp(lWr.y, shY + 8 * scale, k) };
-      rEl = { x: lerp(rEl.x, rSh.x - 10 * scale, k), y: lerp(rEl.y, shY + 18 * scale, k) };
-      rWr = { x: lerp(rWr.x, cx - 5 * scale, k),     y: lerp(rWr.y, shY + 8 * scale, k) };
-      this._drawTargetRing(ctx, cx, shY + 8 * scale, accent, k);
+      if (isFull) {
+        // Full-body 2.0m: Wide Horizontal T-Pose Energy Burst!
+        lEl = { x: lerp(lEl.x, lSh.x + 34 * scale, k), y: lerp(lEl.y, shY + 2 * scale, k) };
+        lWr = { x: lerp(lWr.x, lSh.x + 68 * scale, k), y: lerp(lWr.y, shY + 2 * scale, k) };
+        rEl = { x: lerp(rEl.x, rSh.x - 34 * scale, k), y: lerp(rEl.y, shY + 2 * scale, k) };
+        rWr = { x: lerp(rWr.x, rSh.x - 68 * scale, k), y: lerp(rWr.y, shY + 2 * scale, k) };
+        this._drawTargetRing(ctx, lSh.x + 68 * scale, shY + 2 * scale, accent, k);
+        this._drawTargetRing(ctx, rSh.x - 68 * scale, shY + 2 * scale, accent, k);
+      } else {
+        // Upper 1.2m: Both Hands Brought Together (Hadoken Clap!) right in front of chest!
+        lEl = { x: lerp(lEl.x, lSh.x + 10 * scale, k), y: lerp(lEl.y, shY + 18 * scale, k) };
+        lWr = { x: lerp(lWr.x, cx + 5 * scale, k),     y: lerp(lWr.y, shY + 8 * scale, k) };
+        rEl = { x: lerp(rEl.x, rSh.x - 10 * scale, k), y: lerp(rEl.y, shY + 18 * scale, k) };
+        rWr = { x: lerp(rWr.x, cx - 5 * scale, k),     y: lerp(rWr.y, shY + 8 * scale, k) };
+        this._drawTargetRing(ctx, cx, shY + 8 * scale, accent, k);
+      }
     } else if (this.action === "guard") {
       lEl = { x: lerp(lEl.x, lSh.x + 8 * scale, k),  y: lerp(lEl.y, shY + 20 * scale, k) };
       lWr = { x: lerp(lWr.x, rSh.x + 4 * scale, k),  y: lerp(lWr.y, shY + 4 * scale, k) };
       rEl = { x: lerp(rEl.x, rSh.x - 8 * scale, k),  y: lerp(rEl.y, shY + 20 * scale, k) };
       rWr = { x: lerp(rWr.x, lSh.x - 4 * scale, k),  y: lerp(rWr.y, shY + 4 * scale, k) };
+      if (isFull) {
+        // Squat Guard: knees bend wide as hips drop!
+        rKnee = { x: rHip.x - 16 * k, y: hipY + 12 * scale };
+        lKnee = { x: lHip.x + 16 * k, y: hipY + 12 * scale };
+        rFoot = { x: rHip.x - 14 * k, y: floorY };
+        lFoot = { x: lHip.x + 14 * k, y: floorY };
+      }
       if (k > 0.6) {
         ctx.strokeStyle = "rgba(112,161,255,0.65)"; ctx.lineWidth = 3;
         ctx.beginPath(); ctx.arc(cx, shY + 12 * scale, 26 * scale, 0, Math.PI * 2); ctx.stroke();
@@ -376,6 +402,13 @@ export class MotionDemoPlayer {
       lWr = { x: lerp(lWr.x, lSh.x + 22 * scale, k), y: lerp(lWr.y, headY - 28 * scale, k) };
       rEl = { x: lerp(rEl.x, rSh.x - 14 * scale, k), y: lerp(rEl.y, shY - 22 * scale, k) };
       rWr = { x: lerp(rWr.x, rSh.x - 22 * scale, k), y: lerp(rWr.y, headY - 28 * scale, k) };
+      if (isFull) {
+        // ★ Star Pose: legs spread wide too!
+        rKnee = { x: rHip.x - 16 * k, y: hipY + 23 * scale };
+        rFoot = { x: rHip.x - 32 * k, y: floorY };
+        lKnee = { x: lHip.x + 16 * k, y: hipY + 23 * scale };
+        lFoot = { x: lHip.x + 32 * k, y: floorY };
+      }
       this._drawTargetRing(ctx, lSh.x + 22 * scale, headY - 28 * scale, accent, k);
       this._drawTargetRing(ctx, rSh.x - 22 * scale, headY - 28 * scale, accent, k);
     } else if (this.action === "jump") {

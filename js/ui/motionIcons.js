@@ -137,12 +137,12 @@ export const MOTION_ICONS = {
   /* ==================== 3. 스탠드 전신 (2.0m — 2D 풀바디 측면/수직/X교차) ==================== */
   full: {
     jab: wrapSvg(`
-      <!-- 전신 왼손(화면 좌측·초록) 가볍게 들기 -->
+      <!-- 전신 좌/우 팔 옆으로 쭉 뻗어 사이드 펀치! -->
       <line x1="8" y1="56" x2="56" y2="56" stroke="rgba(255,255,255,0.28)"/>
-      <circle cx="34" cy="14" r="5" fill="#f5f7ff"/>
-      <path d="M34 20 V38 L27 55 M34 38 L41 55 M41 35 L41 25 L34 24" stroke="#cbd5f5" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M34 24 L20 24 L18 12" stroke="#2ed573" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="18" cy="11" r="4.2" fill="#2ed573"/>
+      <circle cx="24" cy="14" r="5" fill="#f5f7ff"/>
+      <path d="M24 20 V38 L17 55 M24 38 L31 55 M16 32 L24 24" stroke="#cbd5f5" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M24 24 H51" stroke="#2ed573" stroke-width="4.5" stroke-linecap="round"/>
+      <circle cx="52" cy="24" r="4.5" fill="#2ed573"/>
     `, "#2ed573"),
 
     kick: wrapSvg(`
@@ -155,31 +155,32 @@ export const MOTION_ICONS = {
     `, "#ffa502"),
 
     hadoken: wrapSvg(`
-      <!-- 전신 양손 가슴 앞 장풍 모으기! -->
+      <!-- 전신 양팔 좌우 끝까지 T자 기폭발! -->
       <line x1="8" y1="56" x2="56" y2="56" stroke="rgba(255,255,255,0.28)"/>
       <circle cx="32" cy="14" r="5" fill="#f5f7ff"/>
       <path d="M32 20 V38 L24 55 M32 38 L40 55" stroke="#f5f7ff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M24 24 L20 33 L29 28 M40 24 L44 33 L35 28" stroke="#00d2d3" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="32" cy="28" r="5.5" fill="#00d2d3" fill-opacity="0.45" stroke="#00d2d3" stroke-width="1.8"/>
-      <circle cx="32" cy="28" r="2.2" fill="#ffffff"/>
+      <path d="M10 25 H54" stroke="#00d2d3" stroke-width="4.5" stroke-linecap="round"/>
+      <circle cx="10" cy="25" r="4.2" fill="#00d2d3"/>
+      <circle cx="54" cy="25" r="4.2" fill="#00d2d3"/>
     `, "#00d2d3"),
 
     guard: wrapSvg(`
-      <!-- 전신 가슴 앞 X자 교차 가드! -->
+      <!-- 전신 스쿼트 로우 가드! -->
       <line x1="8" y1="56" x2="56" y2="56" stroke="rgba(255,255,255,0.28)"/>
-      <circle cx="32" cy="14" r="5" fill="#f5f7ff"/>
-      <path d="M32 20 V38 L24 55 M32 38 L40 55" stroke="#f5f7ff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M20 35 L44 21 M44 35 L20 21" stroke="#70a1ff" stroke-width="4.2" stroke-linecap="round"/>
+      <circle cx="32" cy="22" r="5" fill="#f5f7ff"/>
+      <path d="M32 28 V42 L20 46 L22 55 M32 42 L44 46 L42 55" stroke="#70a1ff" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M22 39 L42 29 M42 39 L22 29" stroke="#70a1ff" stroke-width="4" stroke-linecap="round"/>
+      <path d="M51 16 V34 M47 30 L51 34 L55 30" stroke="#ffd32a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
     `, "#70a1ff"),
 
     super: wrapSvg(`
-      <!-- 전신 양팔 하늘로 만세 -->
+      <!-- 전신 ★ 스타 포즈 (양팔 만세 + 양다리 넓게 벌리기!) -->
       <line x1="8" y1="56" x2="56" y2="56" stroke="rgba(255,255,255,0.28)"/>
-      <circle cx="32" cy="20" r="5" fill="#f5f7ff"/>
-      <path d="M32 26 V40 L25 55 M32 40 L39 55" stroke="#f5f7ff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M32 28 L16 10 M32 28 L48 10" stroke="#ffd32a" stroke-width="4" stroke-linecap="round"/>
-      <circle cx="16" cy="10" r="3.8" fill="#ffd32a"/>
-      <circle cx="48" cy="10" r="3.8" fill="#ffd32a"/>
+      <circle cx="32" cy="19" r="5" fill="#f5f7ff"/>
+      <path d="M32 25 V39" stroke="#f5f7ff" stroke-width="3.8" stroke-linecap="round"/>
+      <path d="M32 27 L13 10 M32 27 L51 10 M32 39 L15 55 M32 39 L49 55" stroke="#ffd32a" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="13" cy="10" r="3.8" fill="#ffd32a"/>
+      <circle cx="51" cy="10" r="3.8" fill="#ffd32a"/>
     `, "#ffd32a"),
 
     dodge: wrapSvg(`

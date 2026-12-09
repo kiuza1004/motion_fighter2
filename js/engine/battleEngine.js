@@ -5,9 +5,9 @@
  * - 6종 캐릭터별 고유 프레임 데이터, 리치, 투사체(부메랑/파이어볼/포효파/선풍각), 낙뢰 오프셋 반영
  */
 
-import { getCharacterById } from "../config/characters.js?v=4.2.0";
-import { drawStage } from "../render/stageRenderer.js?v=4.2.0";
-import { drawFighterCharacter, drawProjectile } from "../render/fighterRenderer.js?v=4.2.0";
+import { getCharacterById } from "../config/characters.js?v=4.3.0";
+import { drawStage } from "../render/stageRenderer.js?v=4.3.0";
+import { drawFighterCharacter, drawProjectile } from "../render/fighterRenderer.js?v=4.3.0";
 
 export const FLOOR_Y = 468;
 export const ARENA_H = 540;
@@ -376,6 +376,26 @@ export class BattleEngine {
     if (this.netRole === "host") {
       this.netEventQueue.push({ k: "txt", x: Math.round(x), y: Math.round(y), t: text, c: color, s: size });
     }
+  }
+
+  /**
+   * Full-Body (2.0m) Exclusive Visual Impact Callout (fair in multiplayer: visual thrill only!)
+   */
+  triggerFullBodyCallout(fullStyle) {
+    if (!fullStyle || this.phase !== "fight") return;
+    const f = this.getLocalFighter();
+    if (!f || f.state === "KO") return;
+    const map = {
+      legKick:    { text: "⚡ FULL BODY KICK!", color: "#ffa502", sparks: "#ffa502", size: 26 },
+      squatGuard: { text: "🛡 SQUAT GUARD!",    color: "#70a1ff", sparks: "#70a1ff", size: 24 },
+      fullJump:   { text: "⬆ FULL JUMP!",       color: "#18dcff", sparks: "#18dcff", size: 24 },
+      tPose:      { text: "🌀 T-POSE BURST!",   color: "#00d2d3", sparks: "#00d2d3", size: 25 },
+      starSuper:  { text: "★ STAR SUPER!",      color: "#ffd32a", sparks: "#ffd32a", size: 30 }
+    };
+    const spec = map[fullStyle];
+    if (!spec) return;
+    this.addFloatingText(f.x, f.y - 185, spec.text, spec.color, spec.size);
+    this.spawnSparks(f.x, f.y - 95, spec.sparks, 12);
   }
 
   addFloatingText(x, y, text, color = "#fff", size = 24) {

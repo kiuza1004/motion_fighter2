@@ -206,20 +206,27 @@ for (const preset of ["upper", "full"]) {
     pose.evaluateLandmarks(makePose(0.36), t, (a) => fired.push(a));
   }
 
-  // 5d. Effortless Left-Hand Raise (lm[15] above shoulder line, right hand down) -> MUST trigger jab ONCE!
+  // 5d. Jab (1.2m: Left-Hand Raise | 2.0m: Straight Horizontal Side Punch!) -> MUST trigger jab ONCE!
   for (let i = 0; i < 6; i++) {
     t += 55;
-    pose.evaluateLandmarks(makePose(0.36, {
-      13: { x: 0.50, y: 0.40 },
-      15: { x: 0.48, y: 0.30 }
-    }), t, (a) => fired.push(a));
+    if (preset === "full") {
+      pose.evaluateLandmarks(makePose(0.36, {
+        13: { x: 0.56, y: 0.34 },
+        15: { x: 0.66, y: 0.34 } // Left arm extended straight sideways!
+      }), t, (a) => fired.push(a));
+    } else {
+      pose.evaluateLandmarks(makePose(0.36, {
+        13: { x: 0.50, y: 0.40 },
+        15: { x: 0.48, y: 0.30 }
+      }), t, (a) => fired.push(a));
+    }
   }
-  assert.deepStrictEqual(fired, ["jab"], `[${preset}] Expected single left-hand jab, got: ${fired.join(",")}`);
+  assert.deepStrictEqual(fired, ["jab"], `[${preset}] Expected single jab, got: ${fired.join(",")}`);
 
   // Return to neutral
   for (let i = 0; i < 6; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
 
-  // 5d-2. Kick (1.2m: Right-Hand Raise | 2.0m: Real Side/High Leg Kick!) -> MUST trigger kick ONCE!
+  // 5d-2. Kick (1.2m: Right-Hand Raise | 2.0m: Real Side/High Leg Kick ONLY!) -> MUST trigger kick ONCE!
   const kickFired = [];
   for (let i = 0; i < 6; i++) {
     t += 55;
@@ -240,50 +247,74 @@ for (const preset of ["upper", "full"]) {
   // Return to neutral
   for (let i = 0; i < 6; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
 
-  // 5d-3. Both Hands Together in Front of Chest (Hadoken / Prayer) -> MUST trigger hadoken ONCE!
+  // 5d-3. Hadoken (1.2m: Chest Hands Together | 2.0m: Wide Horizontal T-Pose Burst!) -> MUST trigger hadoken ONCE!
   const hadoFired = [];
   for (let i = 0; i < 8; i++) {
     t += 55;
-    pose.evaluateLandmarks(makePose(0.36, {
-      13: { x: 0.46, y: 0.44 },
-      14: { x: 0.26, y: 0.44 },
-      15: { x: 0.38, y: 0.36 },
-      16: { x: 0.34, y: 0.36 }
-    }), t, (a) => hadoFired.push(a));
+    if (preset === "full") {
+      pose.evaluateLandmarks(makePose(0.36, {
+        13: { x: 0.56, y: 0.34 },
+        15: { x: 0.66, y: 0.34 },
+        14: { x: 0.16, y: 0.34 },
+        16: { x: 0.06, y: 0.34 }
+      }), t, (a) => hadoFired.push(a));
+    } else {
+      pose.evaluateLandmarks(makePose(0.36, {
+        13: { x: 0.46, y: 0.44 },
+        14: { x: 0.26, y: 0.44 },
+        15: { x: 0.38, y: 0.36 },
+        16: { x: 0.34, y: 0.36 }
+      }), t, (a) => hadoFired.push(a));
+    }
   }
-  assert.deepStrictEqual(hadoFired, ["hadoken"], `[${preset}] Expected single chest-together hadoken, got: ${hadoFired.join(",")}`);
+  assert.deepStrictEqual(hadoFired, ["hadoken"], `[${preset}] Expected single hadoken, got: ${hadoFired.join(",")}`);
 
   // Return to neutral
   for (let i = 0; i < 6; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
 
-  // 5e. Intentional Chest X-Cross Guard -> MUST trigger guard!
+  // 5e. Guard (1.2m: Chest X-Cross | 2.0m: Squat Low Guard!) -> MUST trigger guard!
   const guardFired = [];
+  let squatMetaSeen = false;
   for (let i = 0; i < 5; i++) {
     t += 55;
-    pose.evaluateLandmarks(makePose(0.36, {
-      13: { x: 0.48, y: 0.45 },
-      14: { x: 0.24, y: 0.45 },
-      15: { x: 0.28, y: 0.38 }, // lWrist crossed past center to right side!
-      16: { x: 0.44, y: 0.38 }  // rWrist crossed past center to left side!
-    }), t, (a) => guardFired.push(a));
+    if (preset === "full") {
+      // Squat down (shoulders + hips drop clearly!)
+      pose.evaluateLandmarks(makePose(0.36, {
+        0:  { y: 0.30 },
+        11: { y: 0.42 },
+        12: { y: 0.42 },
+        23: { y: 0.66 },
+        24: { y: 0.66 }
+      }), t, (a, m) => { guardFired.push(a); if (m?.fullStyle === "squatGuard") squatMetaSeen = true; });
+    } else {
+      pose.evaluateLandmarks(makePose(0.36, {
+        13: { x: 0.48, y: 0.45 },
+        14: { x: 0.24, y: 0.45 },
+        15: { x: 0.28, y: 0.38 },
+        16: { x: 0.44, y: 0.38 }
+      }), t, (a) => guardFired.push(a));
+    }
   }
-  assert(guardFired.includes("guard"), `[${preset}] Intentional X-cross guard failed to trigger`);
+  assert(guardFired.includes("guard"), `[${preset}] Intentional guard failed to trigger`);
+  if (preset === "full") assert.strictEqual(squatMetaSeen, true, "[full] Squat guard must emit fullStyle=squatGuard");
 
   // Return to neutral
   for (let i = 0; i < 6; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
 
-  // 5e-2. Intentional Two-Arm Manse Super -> MUST trigger super ONCE (not jump/kick!)
+  // 5e-2. Super (1.2m: Overhead Manse | 2.0m: ★ Star Pose = Overhead Manse + Wide Legs!) -> MUST trigger super ONCE!
   const superFired = [];
   for (let i = 0; i < 8; i++) {
     t += 55;
+    const extra = preset === "full" ? { 25: { x: 0.50 }, 26: { x: 0.22 }, 27: { x: 0.54 }, 28: { x: 0.18 } } : {};
     pose.evaluateLandmarks(makePose(0.36, {
       13: { x: 0.50, y: 0.20 },
       15: { x: 0.54, y: 0.06 },
       14: { x: 0.22, y: 0.20 },
-      16: { x: 0.18, y: 0.06 }
+      16: { x: 0.18, y: 0.06 },
+      ...extra
     }), t, (a) => superFired.push(a));
   }
-  assert.deepStrictEqual(superFired, ["super"], `[${preset}] Expected single Manse super, got: ${superFired.join(",")}`);
+  assert.deepStrictEqual(superFired, ["super"], `[${preset}] Expected single super, got: ${superFired.join(",")}`);
 
   // Return to neutral
   for (let i = 0; i < 6; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
@@ -296,85 +327,78 @@ for (const preset of ["upper", "full"]) {
   }
   assert.deepStrictEqual(dodgeFired, ["dodgeRight"], `[${preset}] Expected single dodgeRight, got: ${dodgeFired.join(",")}`);
 
-  // 5g-1. Looking down & returning to neutral -> MUST NOT falsely trigger jump!
+  // 5g. Jump (1.2m Upper: Head-Lift Down->Up & Direct Chin-Up | 2.0m Full: Real Vertical Hop ONLY!)
   for (let i = 0; i < 8; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
-  const falseJump = [];
-  for (let i = 0; i < 5; i++) {
-    t += 55;
-    pose.evaluateLandmarks(makePose(0.36, { 0: { y: 0.245 }, 7: { y: 0.205 }, 8: { y: 0.205 } }), t, (a) => falseJump.push(a));
-  }
-  for (let i = 0; i < 6; i++) {
-    t += 55;
-    pose.evaluateLandmarks(makePose(0.36), t, (a) => falseJump.push(a));
-  }
-  assert.strictEqual(falseJump.length, 0, `[${preset}] Looking down & returning to neutral triggered false jump: ${falseJump.join(",")}`);
+  if (preset === "upper") {
+    const falseJump = [];
+    for (let i = 0; i < 5; i++) {
+      t += 55;
+      pose.evaluateLandmarks(makePose(0.36, { 0: { y: 0.245 }, 7: { y: 0.205 }, 8: { y: 0.205 } }), t, (a) => falseJump.push(a));
+    }
+    for (let i = 0; i < 6; i++) {
+      t += 55;
+      pose.evaluateLandmarks(makePose(0.36), t, (a) => falseJump.push(a));
+    }
+    assert.strictEqual(falseJump.length, 0, `[${preset}] Looking down & returning to neutral triggered false jump: ${falseJump.join(",")}`);
 
-  // 5g-2. Down-to-Up Head Lift (고개를 아래에서 위로 들기!) -> MUST trigger jump ONCE!
-  const sweepJump = [];
-  for (let i = 0; i < 4; i++) {
-    t += 55;
-    // Dip head slightly down
-    pose.evaluateLandmarks(makePose(0.36, { 0: { y: 0.236 }, 7: { y: 0.206 }, 8: { y: 0.206 } }), t, (a) => sweepJump.push(a));
-  }
-  for (let i = 0; i < 5; i++) {
-    t += 55;
-    // Sweep head up past neutral (nose up, ears slightly down)
-    pose.evaluateLandmarks(makePose(0.36, { 0: { y: 0.206 }, 7: { y: 0.215 }, 8: { y: 0.215 } }), t, (a) => sweepJump.push(a));
-  }
-  assert.deepStrictEqual(sweepJump, ["jump"], `[${preset}] Expected single down-to-up head-lift jump, got: ${sweepJump.join(",")}`);
+    const sweepJump = [];
+    for (let i = 0; i < 4; i++) {
+      t += 55;
+      pose.evaluateLandmarks(makePose(0.36, { 0: { y: 0.236 }, 7: { y: 0.206 }, 8: { y: 0.206 } }), t, (a) => sweepJump.push(a));
+    }
+    for (let i = 0; i < 5; i++) {
+      t += 55;
+      pose.evaluateLandmarks(makePose(0.36, { 0: { y: 0.206 }, 7: { y: 0.215 }, 8: { y: 0.215 } }), t, (a) => sweepJump.push(a));
+    }
+    assert.deepStrictEqual(sweepJump, ["jump"], `[${preset}] Expected single down-to-up head-lift jump, got: ${sweepJump.join(",")}`);
 
-  // 5g-3. Direct Chin-Up Head Lift (턱을 바로 위로 들기 — realistic subtle PoseLandmarker pitch!) -> MUST trigger jump ONCE!
-  for (let i = 0; i < 10; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
-  const chinJump = [];
-  for (let i = 0; i < 5; i++) {
-    t += 55;
-    pose.evaluateLandmarks(makePose(0.36, { 0: { y: 0.207 }, 7: { y: 0.214 }, 8: { y: 0.214 } }), t, (a) => chinJump.push(a));
-  }
-  assert.deepStrictEqual(chinJump, ["jump"], `[${preset}] Expected single direct chin-up jump, got: ${chinJump.join(",")}`);
-
-  // 5g-4. Full-body 2.0m Vertical Hop Jump (shoulders + nose rise together!) -> MUST trigger jump ONCE!
-  if (preset === "full") {
     for (let i = 0; i < 10; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
+    const chinJump = [];
+    for (let i = 0; i < 5; i++) {
+      t += 55;
+      pose.evaluateLandmarks(makePose(0.36, { 0: { y: 0.207 }, 7: { y: 0.214 }, 8: { y: 0.214 } }), t, (a) => chinJump.push(a));
+    }
+    assert.deepStrictEqual(chinJump, ["jump"], `[${preset}] Expected single direct chin-up jump, got: ${chinJump.join(",")}`);
+
+    // Real-world upper edge cases (relaxed opposite hand + top-edge wrist clip)
+    for (let i = 0; i < 8; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
+    const relaxedJab = [];
+    for (let i = 0; i < 5; i++) {
+      t += 55;
+      pose.evaluateLandmarks(makePose(0.36, { 15: { x: 0.48, y: 0.26 }, 16: { x: 0.24, y: 0.39 } }), t, (a) => relaxedJab.push(a));
+    }
+    assert.deepStrictEqual(relaxedJab, ["jab"], `[${preset}] Left-hand jab must work when right hand rests at chest height`);
+
+    for (let i = 0; i < 8; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
+    const topEdgeSuper = [];
+    for (let i = 0; i < 5; i++) {
+      t += 55;
+      pose.evaluateLandmarks(makePose(0.36, {
+        13: { x: 0.50, y: 0.16 }, 15: { x: 0.54, y: -0.04 },
+        14: { x: 0.22, y: 0.16 }, 16: { x: 0.18, y: -0.04 }
+      }), t, (a) => topEdgeSuper.push(a));
+    }
+    assert.deepStrictEqual(topEdgeSuper, ["super"], `[${preset}] Overhead super above top edge must fire`);
+  } else {
+    // Full-body 2.0m: chin-lift alone MUST NOT trigger jump; real vertical hop MUST trigger jump ONCE!
+    const chinOnly = [];
+    for (let i = 0; i < 5; i++) {
+      t += 55;
+      pose.evaluateLandmarks(makePose(0.36, { 0: { y: 0.207 }, 7: { y: 0.214 }, 8: { y: 0.214 } }), t, (a) => chinOnly.push(a));
+    }
+    assert.strictEqual(chinOnly.length, 0, "[full] Head-lift alone must not trigger full-body vertical jump");
+
+    for (let i = 0; i < 8; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
     const hopJump = [];
     for (let i = 0; i < 5; i++) {
       t += 55;
       pose.evaluateLandmarks(makePose(0.36, {
-        0:  { y: 0.16 },
-        7:  { y: 0.15 },
-        8:  { y: 0.15 },
-        11: { y: 0.28 },
-        12: { y: 0.28 }
+        0: { y: 0.16 }, 7: { y: 0.15 }, 8: { y: 0.15 },
+        11: { y: 0.28 }, 12: { y: 0.28 }
       }), t, (a) => hopJump.push(a));
     }
-    assert.deepStrictEqual(hopJump, ["jump"], `[${preset}] Expected single full-body vertical hop jump, got: ${hopJump.join(",")}`);
+    assert.deepStrictEqual(hopJump, ["jump"], "[full] Expected single vertical hop jump");
   }
-
-  // 5h. Real-world edge cases:
-  //   (1) Opposite hand resting comfortably at chest height (not rigidly at waist) -> Left hand raise STILL fires jab!
-  for (let i = 0; i < 8; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
-  const relaxedJab = [];
-  for (let i = 0; i < 5; i++) {
-    t += 55;
-    pose.evaluateLandmarks(makePose(0.36, {
-      15: { x: 0.48, y: 0.26 },
-      16: { x: 0.24, y: 0.39 } // Right hand resting at chest level (shoulderMidY + 0.25*W)
-    }), t, (a) => relaxedJab.push(a));
-  }
-  assert.deepStrictEqual(relaxedJab, ["jab"], `[${preset}] Left-hand jab must still work when right hand rests at chest height, got: ${relaxedJab.join(",")}`);
-
-  //   (2) Wrists raised slightly above top camera edge (y = -0.04) -> Super Manse STILL fires!
-  for (let i = 0; i < 8; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
-  const topEdgeSuper = [];
-  for (let i = 0; i < 5; i++) {
-    t += 55;
-    pose.evaluateLandmarks(makePose(0.36, {
-      13: { x: 0.50, y: 0.16 },
-      15: { x: 0.54, y: -0.04 },
-      14: { x: 0.22, y: 0.16 },
-      16: { x: 0.18, y: -0.04 }
-    }), t, (a) => topEdgeSuper.push(a));
-  }
-  assert.deepStrictEqual(topEdgeSuper, ["super"], `[${preset}] Overhead super with wrists above top edge must still fire, got: ${topEdgeSuper.join(",")}`);
 
   //   (3) Close portrait phone framing (shoulderW = 0.78) -> Must NOT reject human subject!
   const closePose = new PoseVisionProcessor();
@@ -431,7 +455,7 @@ visited.length = 0;
 for (let i = 0; i < 7; i++) demo.step(1);
 assert.strictEqual(visited.length, 7, "Demo must cycle cleanly across all 7 actions");
 assert.deepStrictEqual(visited, ["kick", "hadoken", "guard", "super", "dodge", "jump", "jab"]);
-console.log("   OK (14 distinct SVG illustrations & 7-action sequential MotionDemoPlayer verified!)");
+console.log("   OK (21 distinct SVG illustrations & 7-action sequential MotionDemoPlayer verified!)");
 
 console.log("7) Performance & Zero-Lag Architecture Checks (v3.0.0)...");
 const fighterRendererSrc = fs.readFileSync(path.join(root, "js", "render", "fighterRenderer.js"), "utf8");

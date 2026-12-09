@@ -210,6 +210,63 @@ button {
   grid-template-columns: repeat(2, 1fr);
 }
 
+/* ==================== v4.3.0: FULL-BODY 2.0m FITNESS HUD & RESULT REPORT ==================== */
+.fitness-hud {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: rgba(8, 16, 30, 0.82);
+  border: 1px solid rgba(46, 213, 115, 0.55);
+  color: #e2e8f0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  pointer-events: none;
+}
+.fitness-hud.hidden { display: none; }
+.fitness-hud .fit-badge {
+  color: #2ed573;
+  font-weight: 800;
+}
+#fit-kcal {
+  color: #ffd32a;
+  font-weight: 900;
+}
+.result-fitness-box {
+  margin: 4px 0 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(16, 30, 52, 0.85);
+  border: 1px solid rgba(46, 213, 115, 0.45);
+  text-align: left;
+}
+.result-fitness-box.hidden { display: none; }
+.result-fitness-title {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #2ed573;
+  margin-bottom: 8px;
+}
+.result-fitness-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  font-size: 0.72rem;
+  color: #9aa4c2;
+  text-align: center;
+}
+.result-fitness-grid strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.88rem;
+  color: #ffd32a;
+}
+
 .mode-tab {
   padding: 8px 6px;
   border-radius: 10px;

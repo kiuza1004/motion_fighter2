@@ -6,16 +6,16 @@
  * - 2~4인 WebRTC P2P 멀티플레이 로비 및 30Hz 상태 동기화
  */
 
-import { CHARACTERS, getCharacterById } from "./config/characters.js?v=4.2.0";
-import { STAGES, getStageById } from "./config/stages.js?v=4.2.0";
-import { SoundEngine } from "./audio/soundEngine.js?v=4.2.0";
-import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=4.2.0";
-import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=4.2.0";
-import { BattleEngine } from "./engine/battleEngine.js?v=4.2.0";
-import { NetworkManager } from "./net/networkManager.js?v=4.2.0";
-import { getMotionIconSvg } from "./ui/motionIcons.js?v=4.2.0";
-import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=4.2.0";
-import { MatchRecorder } from "./media/matchRecorder.js?v=4.2.0";
+import { CHARACTERS, getCharacterById } from "./config/characters.js?v=4.3.0";
+import { STAGES, getStageById } from "./config/stages.js?v=4.3.0";
+import { SoundEngine } from "./audio/soundEngine.js?v=4.3.0";
+import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=4.3.0";
+import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=4.3.0";
+import { BattleEngine } from "./engine/battleEngine.js?v=4.3.0";
+import { NetworkManager } from "./net/networkManager.js?v=4.3.0";
+import { getMotionIconSvg } from "./ui/motionIcons.js?v=4.3.0";
+import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=4.3.0";
+import { MatchRecorder } from "./media/matchRecorder.js?v=4.3.0";
 
 const MODE_DESCRIPTIONS = {
   hybrid: "전면 카메라 모션 인식 + 하단 아케이드 버튼 동시 작동 (급박한 순간 비상 터치 지원)",
@@ -43,13 +43,13 @@ const PRESET_CHECKLIST_GUIDES = {
     jump: "고개를 아래에서 위로 들기 (턱 치켜들기)!"
   },
   full: {
-    jab: "왼손(초록 점)만 어깨 위로 가볍게 들기!",
-    kick: "한쪽 다리를 옆/위로 높게 차올리기 (또는 오른손)!",
-    hadoken: "양손을 가슴·턱 앞으로 가까이 모으기(장풍)!",
-    guard: "양팔 가슴 앞에서 X자로 교차하기!",
-    super: "양손 머리 위로 활짝 만세!",
-    dodge: () => "초록 기준선에서 좌/우 사이드 스텝",
-    jump: "제자리 점프 또는 고개 아래→위로 들기!"
+    jab: "좌/우 팔 옆으로 쭉 뻗어 사이드 펀치! (원-투 연타)",
+    kick: "실제 다리 킥 전용! (왼발·오른발 옆/앞차기·니킥)",
+    hadoken: "양팔 좌우 끝까지 활짝 T자 기폭발!",
+    guard: "스쿼트(무릎 굽혀 앉기) 로우 가드 (+ X자 가드)",
+    super: "전신 대자(★ 스타 포즈: 양팔 만세 + 양다리 벌리기)!",
+    dodge: () => "발을 옮기는 진짜 좌/우 사이드 스텝",
+    jump: "두 발 제자리 점프 전용! (수직 점프)"
   }
 };
 
@@ -88,8 +88,85 @@ const app = {
   toastTimer: null,
   lastNetBroadcastMs: 0,
   lastSentGuard: false,
-  portraitCanvases: []
+  portraitCanvases: [],
+  fitness: {
+    active: false,
+    punches: 0,
+    kicks: 0,
+    squats: 0,
+    jumps: 0,
+    steps: 0,
+    kcal: 0,
+    lastSquatMs: 0
+  }
 };
+
+function resetFitnessStats() {
+  app.fitness.active = (app.capturePreset === "full" && app.controlMode !== "button");
+  app.fitness.punches = 0;
+  app.fitness.kicks = 0;
+  app.fitness.squats = 0;
+  app.fitness.jumps = 0;
+  app.fitness.steps = 0;
+  app.fitness.kcal = 0;
+  app.fitness.lastSquatMs = 0;
+  updateFitnessHud();
+}
+
+function updateFitnessHud() {
+  const hud = document.getElementById("fitness-hud");
+  if (!hud) return;
+  const show = app.capturePreset === "full" && app.controlMode !== "button" && app.battle?.netRole !== "spectator";
+  hud.classList.toggle("hidden", !show);
+  if (!show) return;
+  document.getElementById("fit-kcal").textContent = `🔥 ${app.fitness.kcal.toFixed(1)} kcal`;
+  document.getElementById("fit-counts").textContent =
+    `👊 ${app.fitness.punches} · 🦵 ${app.fitness.kicks} · 🧘 ${app.fitness.squats} · ⬆ ${app.fitness.jumps}`;
+}
+
+function recordFullBodyFitness(action, meta) {
+  if (app.capturePreset !== "full" || app.controlMode === "button") return;
+  app.fitness.active = true;
+  const fullStyle = meta?.fullStyle || null;
+
+  if (action === "guard") {
+    if (fullStyle === "squatGuard") {
+      const now = performance.now();
+      if (now - app.fitness.lastSquatMs > 1200) {
+        app.fitness.lastSquatMs = now;
+        app.fitness.squats++;
+        app.fitness.kcal += 0.48;
+        app.battle?.triggerFullBodyCallout("squatGuard");
+        updateFitnessHud();
+      }
+    }
+    return;
+  }
+
+  if (action === "jab") {
+    app.fitness.punches++;
+    app.fitness.kcal += 0.20;
+  } else if (action === "hadoken") {
+    app.fitness.punches++;
+    app.fitness.kcal += 0.30;
+  } else if (action === "super") {
+    app.fitness.punches++;
+    app.fitness.kcal += 0.50;
+  } else if (action === "kick") {
+    app.fitness.kicks++;
+    app.fitness.kcal += 0.45;
+  } else if (action === "jump") {
+    app.fitness.jumps++;
+    app.fitness.kcal += 0.55;
+  } else if (action === "dodgeLeft" || action === "dodgeRight") {
+    app.fitness.steps++;
+    app.fitness.kcal += 0.25;
+  }
+  if (fullStyle) {
+    app.battle?.triggerFullBodyCallout(fullStyle);
+  }
+  updateFitnessHud();
+}
 
 /* =========================================================================
  * 1. CHARACTER & STAGE SELECT UI INITIALIZATION
@@ -218,6 +295,7 @@ async function setCapturePreset(preset) {
       : "상반신 회피·점프 민감도";
 
   selectDemoAction(app.watchingAction);
+  updateFitnessHud();
   await app.vision.setPreset(safePreset);
 }
 
@@ -252,6 +330,7 @@ function setControlMode(mode) {
   const pipBox = document.getElementById("pip-box");
   touchControls.classList.toggle("hidden", mode === "motion");
   pipBox.classList.toggle("hidden", mode === "button");
+  updateFitnessHud();
 
   if (app.currentScreen === "game") {
     if (mode === "button") {
@@ -300,10 +379,11 @@ app.vision.onFrameResult = (info) => {
   }
 };
 
-app.vision.onConfirmedAction = (action) => {
+app.vision.onConfirmedAction = (action, meta) => {
   if (app.currentScreen === "test") {
     handleTestRecognized(action);
   } else if (app.currentScreen === "game" && app.controlMode !== "button") {
+    recordFullBodyFitness(action, meta);
     if (action !== "guard") {
       dispatchLocalPlayerAction(action);
     }
@@ -678,6 +758,7 @@ function launchBattle(config) {
   app.lastMatchConfig = config;
   app.battle.gameSpeed = app.speedOptions[app.speedIdx];
   app.battle.startMatch(config);
+  resetFitnessStats();
   switchScreen("game");
   updateActionButtonLabels();
 
@@ -814,6 +895,21 @@ async function showResultModal(res) {
   document.getElementById("stat-combo").textContent = `${res.stats?.maxCombo || 0} HITS`;
   document.getElementById("stat-jguard").textContent = `${res.stats?.justGuards || 0}회`;
   document.getElementById("stat-pdodge").textContent = `${res.stats?.perfectDodges || 0}회`;
+
+  const fitBox = document.getElementById("result-fitness-box");
+  const hasFit = app.capturePreset === "full" && app.controlMode !== "button" &&
+    (app.fitness.active || app.fitness.kcal > 0);
+  if (fitBox) {
+    fitBox.classList.toggle("hidden", !hasFit);
+    if (hasFit) {
+      document.getElementById("res-fit-kcal").textContent = `${app.fitness.kcal.toFixed(1)} kcal`;
+      document.getElementById("res-fit-punch").textContent = `${app.fitness.punches}회`;
+      document.getElementById("res-fit-kick").textContent = `${app.fitness.kicks}회`;
+      document.getElementById("res-fit-squat").textContent = `${app.fitness.squats}회`;
+      document.getElementById("res-fit-jump").textContent = `${app.fitness.jumps}회`;
+      document.getElementById("res-fit-step").textContent = `${app.fitness.steps}회`;
+    }
+  }
   const isViewer = app.battle.netRole === "client" || app.battle.netRole === "spectator";
   document.getElementById("btn-rematch").style.display = isViewer ? "none" : "block";
 
