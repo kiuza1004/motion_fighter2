@@ -6,17 +6,18 @@
  * - 2~4인 WebRTC P2P 멀티플레이 로비 및 30Hz 상태 동기화
  */
 
-import { CHARACTERS, getCharacterById } from "./config/characters.js?v=4.4.0";
-import { STAGES, getStageById } from "./config/stages.js?v=4.4.0";
-import { SoundEngine } from "./audio/soundEngine.js?v=4.4.0";
-import { BgmEngine } from "./audio/bgmEngine.js?v=4.4.0";
-import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=4.4.0";
-import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=4.4.0";
-import { BattleEngine } from "./engine/battleEngine.js?v=4.4.0";
-import { NetworkManager } from "./net/networkManager.js?v=4.4.0";
-import { getMotionIconSvg } from "./ui/motionIcons.js?v=4.4.0";
-import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=4.4.0";
-import { MatchRecorder } from "./media/matchRecorder.js?v=4.4.0";
+import { CHARACTERS, getCharacterById } from "./config/characters.js?v=5.0.0";
+import { getCharacterCombos, ComboChainTracker, STEP_LABELS_KR } from "./config/combos.js?v=5.0.0";
+import { STAGES, getStageById } from "./config/stages.js?v=5.0.0";
+import { SoundEngine } from "./audio/soundEngine.js?v=5.0.0";
+import { BgmEngine } from "./audio/bgmEngine.js?v=5.0.0";
+import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=5.0.0";
+import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=5.0.0";
+import { BattleEngine } from "./engine/battleEngine.js?v=5.0.0";
+import { NetworkManager } from "./net/networkManager.js?v=5.0.0";
+import { getMotionIconSvg } from "./ui/motionIcons.js?v=5.0.0";
+import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=5.0.0";
+import { MatchRecorder } from "./media/matchRecorder.js?v=5.0.0";
 
 const MODE_DESCRIPTIONS = {
   hybrid: "전면 카메라 모션 인식 + 하단 아케이드 버튼 동시 작동 (급박한 순간 비상 터치 지원)",
@@ -87,6 +88,8 @@ const app = {
   watchingAction: "jab",
   battle: null,
   checklist: { jab: false, kick: false, hadoken: false, guard: false, super: false, dodge: false, jump: false },
+  testComboTracker: new ComboChainTracker(2600, 900),
+  testCombosDone: {},
   toastTimer: null,
   lastNetBroadcastMs: 0,
   lastSentGuard: false,
@@ -283,12 +286,72 @@ function updateActionButtonLabels() {
   document.getElementById("btn-act-hadoken").innerHTML = `🌀 ${c.moves.hadoken.shortLabel}<small>L / 특수기</small>`;
   document.getElementById("btn-super").innerHTML = `🔥 ${c.moves.super.shortLabel}<small>U / 필살기</small>`;
 
-  // Also update Test screen dummy & checklist titles
+  // Also update Test screen dummy, character selector & 5-combo practice panel
   document.getElementById("dummy-char-label").textContent = `${c.emoji} ${c.shortName} 연습 더미`;
+  const testCharSel = document.getElementById("test-char-select");
+  if (testCharSel && testCharSel.value !== app.selectedCharId) {
+    testCharSel.value = app.selectedCharId;
+  }
   document.getElementById("chk-title-jab").textContent = `약공격 (${c.moves.jab.shortLabel})`;
   document.getElementById("chk-title-kick").textContent = `강공격 (${c.moves.kick.shortLabel})`;
   document.getElementById("chk-title-hadoken").textContent = `특수기 (${c.moves.hadoken.shortLabel})`;
   document.getElementById("chk-title-super").textContent = `필살기 (${c.moves.super.shortLabel})`;
+  renderTestComboPanel();
+}
+
+function renderTestComboPanel() {
+  const grid = document.getElementById("test-combo-grid");
+  const progEl = document.getElementById("test-combo-progress");
+  const trailEl = document.getElementById("test-combo-trail");
+  if (!grid) return;
+
+  const combos = getCharacterCombos(app.selectedCharId);
+  const now = performance.now();
+  let doneCnt = 0;
+
+  grid.innerHTML = "";
+  for (const combo of combos) {
+    const isDone = !!app.testCombosDone[combo.id];
+    if (isDone) doneCnt++;
+    const matchedLen = app.testComboTracker.getMatchedPrefixLen(combo.seq, now);
+
+    const card = document.createElement("div");
+    card.className = "combo-practice-card" +
+      (isDone ? " done" : "") +
+      (matchedLen > 0 ? " in-progress" : "");
+    card.dataset.comboId = combo.id;
+
+    const stepsHtml = combo.seq.map((s, idx) =>
+      `<span class="combo-step-chip${idx < matchedLen ? " lit" : ""}">${STEP_LABELS_KR[s] || s}</span>`
+    ).join(`<span style="color:#70a1ff;font-weight:900;">→</span>`);
+
+    card.innerHTML = `
+      <div class="combo-card-top">
+        <span class="combo-card-name">${combo.emoji} ${combo.name}</span>
+        <span class="combo-card-badge">${isDone ? "성공 ✓" : (matchedLen > 0 ? `${matchedLen}/${combo.seq.length}` : "연습")}</span>
+      </div>
+      <div class="combo-step-row">${stepsHtml}</div>
+      <div class="combo-card-desc">${combo.desc}</div>
+    `;
+    card.addEventListener("click", () => {
+      app.sound.unlock();
+      app.dummy.triggerCombo(combo);
+      app.sound.play(combo.sfx || "super");
+      selectDemoAction(combo.seq[0], false);
+    });
+    grid.appendChild(card);
+  }
+
+  if (progEl) progEl.textContent = `${doneCnt} / ${combos.length} 성공`;
+  if (trailEl) {
+    const active = app.testComboTracker.getActiveSteps(now);
+    if (active.length === 0) {
+      trailEl.innerHTML = `모션을 2.5초 이내에 이어서 취하면 <strong>${getCharacterById(app.selectedCharId).shortName}</strong> 고유 연계 필살기 5종이 발동합니다! (카드 클릭 시 시범)`;
+    } else {
+      trailEl.innerHTML = `<span style="color:#ffd32a;font-weight:800;">연계 입력 중:</span> ` +
+        active.map(s => `<span class="combo-trail-pill">${STEP_LABELS_KR[s] || s}</span>`).join(" → ");
+    }
+  }
 }
 
 /* =========================================================================
@@ -881,27 +944,38 @@ async function switchScreen(target) {
  * 7. MOTION CALIBRATION CHECKLIST
  * ========================================================================= */
 function handleTestRecognized(action) {
-  app.dummy.trigger(action);
+  // Check 5-combo finisher chain first!
+  const matchedCombo = app.testComboTracker.push(app.selectedCharId, action, performance.now());
+  if (matchedCombo) {
+    app.testCombosDone[matchedCombo.id] = true;
+    app.dummy.triggerCombo(matchedCombo);
+    app.sound.play("justGuard");
+    app.sound.play(matchedCombo.sfx || "super");
+  } else {
+    app.dummy.trigger(action);
+  }
+  renderTestComboPanel();
+
   const key = (action === "dodgeLeft" || action === "dodgeRight") ? "dodge" : action;
   const card = document.querySelector(`.check-card[data-check="${key}"]`);
-  if (!card) return;
+  if (card) {
+    const wasDone = app.checklist[key];
+    app.checklist[key] = true;
+    card.classList.add("done", "pulse");
+    setTimeout(() => card.classList.remove("pulse"), 360);
+    card.querySelector(".check-status").textContent = "완료 ✓";
 
-  const wasDone = app.checklist[key];
-  app.checklist[key] = true;
-  card.classList.add("done", "pulse");
-  setTimeout(() => card.classList.remove("pulse"), 360);
-  card.querySelector(".check-status").textContent = "완료 ✓";
+    if (!matchedCombo && (!wasDone || action !== "guard")) app.sound.play("checkOk");
 
-  if (!wasDone || action !== "guard") app.sound.play("checkOk");
+    const doneCount = Object.values(app.checklist).filter(Boolean).length;
+    document.getElementById("test-progress-badge").textContent = `${doneCount} / 7 완료`;
 
-  const doneCount = Object.values(app.checklist).filter(Boolean).length;
-  document.getElementById("test-progress-badge").textContent = `${doneCount} / 7 완료`;
-
-  // Auto-advance demo video to next uncompleted action!
-  if (key === app.watchingAction) {
-    const order = ["jab", "kick", "hadoken", "guard", "super", "dodge", "jump"];
-    const nextTodo = order.find(k => !app.checklist[k]);
-    if (nextTodo) selectDemoAction(nextTodo);
+    // Auto-advance demo video to next uncompleted action!
+    if (key === app.watchingAction) {
+      const order = ["jab", "kick", "hadoken", "guard", "super", "dodge", "jump"];
+      const nextTodo = order.find(k => !app.checklist[k]);
+      if (nextTodo) selectDemoAction(nextTodo);
+    }
   }
 
   const c = getCharacterById(app.selectedCharId);
@@ -916,20 +990,25 @@ function handleTestRecognized(action) {
     jump: "⬆ 점프 인식 완료!"
   };
   const toast = document.getElementById("test-toast");
-  toast.textContent = nameMap[action] || "인식 완료!";
+  toast.textContent = matchedCombo
+    ? `✨ 연계 필살기 성공! ${matchedCombo.emoji} ${matchedCombo.name}!!`
+    : (nameMap[action] || "인식 완료!");
   toast.classList.add("show");
   clearTimeout(app.toastTimer);
-  app.toastTimer = setTimeout(() => toast.classList.remove("show"), 1100);
+  app.toastTimer = setTimeout(() => toast.classList.remove("show"), matchedCombo ? 1700 : 1100);
 }
 
 function resetChecklist() {
   for (const k of Object.keys(app.checklist)) app.checklist[k] = false;
+  app.testComboTracker.reset();
+  app.testCombosDone = {};
   document.querySelectorAll(".check-card").forEach(card => {
     card.classList.remove("done", "pulse");
     card.querySelector(".check-status").textContent = "대기";
   });
   document.getElementById("test-progress-badge").textContent = "0 / 7 완료";
   app.dummy.actionLabel = "모션을 취해보세요";
+  renderTestComboPanel();
   selectDemoAction("jab");
 }
 
@@ -1086,6 +1165,16 @@ document.getElementById("btn-select-start").addEventListener("click", () => {
 // Test Screen Bindings
 document.getElementById("btn-test-back").addEventListener("click", () => switchScreen("title"));
 document.getElementById("btn-test-reset").addEventListener("click", resetChecklist);
+document.getElementById("test-char-select").addEventListener("change", (e) => {
+  app.sound.unlock();
+  app.selectedCharId = e.target.value;
+  app.dummy.setCharacter(app.selectedCharId);
+  app.testComboTracker.reset();
+  document.querySelectorAll(".char-card").forEach(el =>
+    el.classList.toggle("selected", el.dataset.charId === app.selectedCharId)
+  );
+  updateActionButtonLabels();
+});
 document.getElementById("btn-demo-prev").addEventListener("click", () => {
   app.demoPlayer.step(-1);
 });
@@ -1459,14 +1548,14 @@ window.addEventListener("keydown", (e) => {
     else if (code === "KeyW" || code === "ArrowUp") { e.preventDefault(); dispatchLocalPlayerAction("jump"); }
   } else if (app.currentScreen === "test") {
     app.sound.unlock();
-    if (code === "KeyJ") app.dummy.trigger("jab");
-    else if (code === "KeyK") app.dummy.trigger("kick");
-    else if (code === "KeyL") app.dummy.trigger("hadoken");
-    else if (code === "Space") { e.preventDefault(); app.dummy.trigger("guard"); }
-    else if (code === "KeyU") app.dummy.trigger("super");
-    else if (code === "KeyA") app.dummy.trigger("dodgeLeft");
-    else if (code === "KeyD") app.dummy.trigger("dodgeRight");
-    else if (code === "KeyW" || code === "ArrowUp") { e.preventDefault(); app.dummy.trigger("jump"); }
+    if (code === "KeyJ") handleTestRecognized("jab");
+    else if (code === "KeyK") handleTestRecognized("kick");
+    else if (code === "KeyL") handleTestRecognized("hadoken");
+    else if (code === "Space") { e.preventDefault(); handleTestRecognized("guard"); }
+    else if (code === "KeyU") handleTestRecognized("super");
+    else if (code === "KeyA") handleTestRecognized("dodgeLeft");
+    else if (code === "KeyD") handleTestRecognized("dodgeRight");
+    else if (code === "KeyW" || code === "ArrowUp") { e.preventDefault(); handleTestRecognized("jump"); }
   }
 });
 

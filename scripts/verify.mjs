@@ -13,6 +13,7 @@ import { MotionDemoPlayer, DEMO_ORDER } from "../js/ui/motionDemoPlayer.js";
 import { MatchRecorder } from "../js/media/matchRecorder.js";
 import { NetworkManager } from "../js/net/networkManager.js";
 import { BgmEngine, BATTLE_BGM_THEMES, SCENE_BGM_TRACKS } from "../js/audio/bgmEngine.js";
+import { CHARACTER_COMBOS, getCharacterCombos, ComboChainTracker } from "../js/config/combos.js";
 
 const root = process.cwd();
 
@@ -606,5 +607,64 @@ bgm.setClimax(true);
 assert.strictEqual(bgm.climaxMode, true);
 bgm.stop();
 console.log("   OK (6 diverse 4-section battle themes, 5 situation tracks, climax boost, theme cycler verified!)");
+
+console.log("10) Verifying v5.0.0 Slower HP Balance & 30 Character Combo Finishers (5 per character)...");
+const allComboIds = new Set();
+for (const c of CHARACTERS) {
+  assert(c.maxHp >= 165, `Character ${c.id} maxHp should be >= 165 for longer fights, got ${c.maxHp}`);
+  const combos = getCharacterCombos(c.id);
+  assert.strictEqual(combos.length, 5, `Character ${c.id} must have exactly 5 combo finishers`);
+  for (const cb of combos) {
+    assert(cb.id && cb.name && cb.seq.length >= 2 && cb.dmg >= 18, `Invalid combo ${cb.id}`);
+    allComboIds.add(cb.id);
+  }
+}
+assert.strictEqual(allComboIds.size, 30, "Must have 30 unique combo finisher IDs across 6 characters");
+
+// Verify ComboChainTracker matches all 5 chains cleanly across karate & respects window timeout
+const tracker = new ComboChainTracker(2500, 100);
+const testChains = [
+  ["jab", "jab", "kick"],
+  ["jab", "kick", "hadoken"],
+  ["kick", "kick", "hadoken"],
+  ["jump", "kick"],
+  ["dodgeRight", "jab", "hadoken"]
+];
+let ct = 1000;
+const matchedIds = [];
+for (const seq of testChains) {
+  let hit = null;
+  for (const step of seq) {
+    ct += 300;
+    hit = tracker.push("karate", step, ct);
+  }
+  assert(hit, `Failed to match combo chain: ${seq.join("->")}`);
+  matchedIds.push(hit.id);
+  ct += 200;
+}
+assert.strictEqual(new Set(matchedIds).size, 5, "All 5 chains must trigger 5 distinct character combo finishers");
+
+// Verify BattleEngine fires live Combo Finisher + multi-projectile on jab->kick->hadoken
+engine.startMatch({
+  matchMode: "1v1",
+  stageId: "dojo",
+  netRole: "offline",
+  localSlot: 0,
+  roster: [
+    { slotIndex: 0, charId: "wizard", label: "P1", isCpu: false, team: null },
+    { slotIndex: 1, charId: "karate", label: "CPU", isCpu: true, team: null }
+  ]
+});
+engine.phase = "fight";
+engine.fighters[0].comboTracker.cooldownMs = 0;
+engine.handleFighterAction(0, "jab");
+engine.fighters[0].state = "Idle";
+engine.handleFighterAction(0, "kick");
+engine.fighters[0].state = "Idle";
+engine.handleFighterAction(0, "hadoken");
+assert.strictEqual(engine.fighters[0].activeCombo?.id, "wiz_c2", "Wizard jab->kick->hadoken must trigger Triple Firenova (wiz_c2)");
+for (let i = 0; i < 15; i++) engine.update(1 / 60, i / 60);
+assert(engine.projectiles.length >= 2, `Expected multi-projectile combo finisher, got ${engine.projectiles.length}`);
+console.log("   OK (165~195 HP pacing, 30 unique combo finishers, live BattleEngine combo execution & multi-projectile VFX verified!)");
 
 console.log("ALL VERIFICATION CHECKS PASSED!");

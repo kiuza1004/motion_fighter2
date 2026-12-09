@@ -265,6 +265,146 @@ button {
   color: #ffd32a;
 }
 
+/* ==================== v5.0.0: 5-COMBO FINISHER PRACTICE PANEL (TEST SCREEN) ==================== */
+.test-combo-section {
+  background: rgba(16, 22, 42, 0.92);
+  border: 1.5px solid rgba(255, 211, 42, 0.42);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.test-combo-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.test-combo-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.test-combo-title {
+  font-size: 0.86rem;
+  font-weight: 900;
+  color: #ffd32a;
+}
+.test-char-select {
+  background: #141c34;
+  color: #f5f7ff;
+  border: 1px solid rgba(112, 161, 255, 0.5);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+.test-combo-progress {
+  font-size: 0.78rem;
+  font-weight: 900;
+  color: #2ed573;
+}
+.test-combo-trail {
+  font-size: 0.74rem;
+  color: #cbd5f5;
+  background: rgba(8, 12, 24, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 6px 10px;
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.combo-trail-pill {
+  background: rgba(0, 210, 211, 0.25);
+  border: 1px solid #00d2d3;
+  color: #fff;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 0.72rem;
+}
+.test-combo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px;
+}
+.combo-practice-card {
+  background: rgba(24, 32, 58, 0.85);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  border-radius: 11px;
+  padding: 8px 10px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: transform 0.12s, border-color 0.15s, background 0.15s;
+}
+.combo-practice-card:hover {
+  border-color: rgba(255, 211, 42, 0.65);
+}
+.combo-practice-card.in-progress {
+  border-color: #00d2d3;
+  background: rgba(0, 210, 211, 0.14);
+}
+.combo-practice-card.done {
+  border-color: #2ed573;
+  background: rgba(46, 213, 115, 0.14);
+}
+.combo-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.combo-card-name {
+  font-size: 0.82rem;
+  font-weight: 900;
+  color: #fff;
+}
+.combo-card-badge {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #9aa4c2;
+}
+.combo-practice-card.done .combo-card-badge {
+  background: rgba(46, 213, 115, 0.28);
+  color: #7bed9f;
+}
+.combo-step-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.combo-step-chip {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #dbe2f8;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.combo-step-chip.lit {
+  background: #ffd32a;
+  color: #0b1020;
+  border-color: #fff;
+}
+.combo-card-desc {
+  font-size: 0.68rem;
+  color: #9aa4c2;
+  line-height: 1.35;
+}
+
 .mode-tab {
   padding: 8px 6px;
   border-radius: 10px;

@@ -2,8 +2,8 @@
  * 캘리브레이션 연습용 더미 + 캐릭터 선택 카드 미니 프리뷰 렌더러
  */
 
-import { getCharacterById } from "../config/characters.js?v=4.4.0";
-import { drawFighterCharacter, drawProjectile } from "./fighterRenderer.js?v=4.4.0";
+import { getCharacterById } from "../config/characters.js?v=5.0.0";
+import { drawFighterCharacter, drawProjectile } from "./fighterRenderer.js?v=5.0.0";
 
 export class DummyPreview {
   constructor(canvas) {
@@ -29,12 +29,48 @@ export class DummyPreview {
       telegraphTimer: 0
     };
     this.projectiles = [];
+    this.comboBurst = null;
     this.actionLabel = "모션을 취해보세요";
   }
 
   setCharacter(charId) {
     this.fighter.charId = charId;
     this.projectiles = [];
+  }
+
+  triggerCombo(combo) {
+    if (!combo) return;
+    const f = this.fighter;
+    f.x = f.baseX;
+    f.state = "Attack";
+    f.moveType = combo.baseMove || "super";
+    f.stateDuration = Math.max(0.55, combo.dur || 0.55);
+    f.stateTimer = f.stateDuration;
+    this.actionLabel = `✨ ${combo.emoji} ${combo.name}!!`;
+    this.comboBurst = {
+      color: combo.color || "#ffd32a",
+      kind: combo.vfxKind || "beamBurst",
+      life: 0.60,
+      maxLife: 0.60
+    };
+    if (combo.vfxKind === "risingWave" || combo.vfxKind === "tornadoRush") {
+      f.vy = -420;
+      f.y = f.groundY - 1;
+    }
+    if (combo.projectile) {
+      const cnt = Math.max(1, combo.projectile.count || 2);
+      for (let i = 0; i < cnt; i++) {
+        this.projectiles.push({
+          x: f.baseX + 55 - i * 28,
+          y: f.y - 84 + (i === 0 ? -8 : i === 1 ? 12 : -22),
+          vx: 340 + i * 30,
+          radius: (combo.projectile.radius || 28) * 0.72,
+          kind: combo.projectile.kind,
+          color: combo.projectile.color || combo.color,
+          life: 0.80
+        });
+      }
+    }
   }
 
   trigger(action) {
@@ -139,6 +175,21 @@ export class DummyPreview {
     ctx.save();
     ctx.translate(10, 14);
     ctx.scale(0.92, 0.92);
+    if (this.comboBurst) {
+      this.comboBurst.life -= dt;
+      const a = Math.max(0, this.comboBurst.life / this.comboBurst.maxLife);
+      ctx.save();
+      ctx.globalAlpha = a * 0.55;
+      ctx.fillStyle = this.comboBurst.color;
+      ctx.beginPath();
+      ctx.arc(f.x + 12, f.y - 86, 46 + (1 - a) * 58, 0, Math.PI * 2);
+      ctx.fill();
+      if (this.comboBurst.kind === "beamBurst" || this.comboBurst.kind === "thunderBurst") {
+        ctx.fillRect(f.x + 28, f.y - 108, 220 * (1.2 - a * 0.5), 34);
+      }
+      ctx.restore();
+      if (this.comboBurst.life <= 0) this.comboBurst = null;
+    }
     drawFighterCharacter(ctx, f, timeSec);
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];

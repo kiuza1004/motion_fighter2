@@ -5,9 +5,10 @@
  * - 6종 캐릭터별 고유 프레임 데이터, 리치, 투사체(부메랑/파이어볼/포효파/선풍각), 낙뢰 오프셋 반영
  */
 
-import { getCharacterById } from "../config/characters.js?v=4.4.0";
-import { drawStage } from "../render/stageRenderer.js?v=4.4.0";
-import { drawFighterCharacter, drawProjectile } from "../render/fighterRenderer.js?v=4.4.0";
+import { getCharacterById } from "../config/characters.js?v=5.0.0";
+import { ComboChainTracker } from "../config/combos.js?v=5.0.0";
+import { drawStage } from "../render/stageRenderer.js?v=5.0.0";
+import { drawFighterCharacter, drawProjectile } from "../render/fighterRenderer.js?v=5.0.0";
 
 export const FLOOR_Y = 468;
 export const ARENA_H = 540;
@@ -188,6 +189,8 @@ export class BattleEngine {
         superGauge: 0,
         state: "Idle", // Idle | Attack | Guard | Dodge | Hitstun | KO
         moveType: null,
+        activeCombo: null,
+        comboTracker: new ComboChainTracker(),
         stateTimer: 0,
         stateDuration: 0.1,
         stateProgress: 0,
@@ -296,16 +299,23 @@ export class BattleEngine {
 
     if (action === "jump") {
       if (f.y < FLOOR_Y - 2) return; // Already airborne
+      f.comboTracker?.push(f.charId, "jump", performance.now());
       this._startJump(f);
       return;
     }
 
     if (action === "jab" || action === "kick" || action === "hadoken") {
-      this._startAttack(f, action);
+      const combo = !f.isCpu ? f.comboTracker?.push(f.charId, action, performance.now()) : null;
+      if (combo) {
+        this._startComboFinisher(f, combo);
+      } else {
+        this._startAttack(f, action);
+      }
       return;
     }
 
     if (action === "dodgeLeft" || action === "dodgeRight") {
+      f.comboTracker?.push(f.charId, action, performance.now());
       this._startDodge(f, action === "dodgeLeft" ? -1 : 1);
     }
   }
@@ -325,6 +335,7 @@ export class BattleEngine {
     const m = charDef.moves[moveType];
     f.state = "Attack";
     f.moveType = moveType;
+    f.activeCombo = null;
     f.stateDuration = m.dur;
     f.stateTimer = m.dur;
     f.stateProgress = 0;
@@ -338,6 +349,29 @@ export class BattleEngine {
     if (moveType !== "super") {
       this._emitSfx(m.sfx || "whoosh");
     }
+  }
+
+  _startComboFinisher(f, combo) {
+    f.state = "Attack";
+    f.moveType = combo.baseMove || "super";
+    f.activeCombo = combo;
+    f.stateDuration = combo.dur || 0.44;
+    f.stateTimer = f.stateDuration;
+    f.stateProgress = 0;
+    f.hasHitTargets = new Set();
+    f.spawnedProjectile = false;
+    f.invincibleTimer = 0.22;
+
+    if (combo.lunge) {
+      f.vx = f.facing * combo.lunge;
+    }
+    this.superFlashTimer = 0.20;
+    this.combatFocusTimer = 0.85;
+    this.combatFocusX = f.x + f.facing * 95;
+    this.triggerShake(9, 0.18);
+    this._emitSfx(combo.sfx || "super");
+    this._emitSparks(f.x + f.facing * 40, f.y - 95, combo.color || "#ffd32a", 20);
+    this._emitText(f.x, f.y - 188, `✨ ${combo.emoji} ${combo.name}!!`, combo.color || "#ffd32a", 28);
   }
 
   _startDodge(f, dir) {
@@ -763,31 +797,36 @@ export class BattleEngine {
       f.stateTimer -= dt;
       f.stateProgress = Math.min(1, Math.max(0, 1 - f.stateTimer / f.stateDuration));
 
-      // Spawn character projectile on active frame
+      // Spawn character projectile (including multi-shot combo finishers!) on active frame
       if (f.state === "Attack" && !f.spawnedProjectile) {
         const charDef = getCharacterById(f.charId);
-        const m = charDef.moves[f.moveType];
+        const m = f.activeCombo || charDef.moves[f.moveType];
         if (m?.projectile) {
           const elapsed = f.stateDuration - f.stateTimer;
           if (elapsed >= m.hitAt) {
             f.spawnedProjectile = true;
-            const px = f.x + f.facing * 64;
-            this.projectiles.push({
-              owner: f,
-              x: px,
-              startX: px,
-              y: f.y - 86,
-              vx: f.facing * m.projectile.speed,
-              radius: m.projectile.radius,
-              kind: m.projectile.kind,
-              color: m.projectile.color,
-              maxDist: m.projectile.maxDist || 0,
-              returnable: !!m.projectile.returnable,
-              returned: false,
-              dmg: m.dmg,
-              knock: m.knock,
-              dodgedSet: new Set()
-            });
+            const count = Math.max(1, m.projectile.count || 1);
+            const perDmg = count > 1 ? Math.max(6, Math.round(m.dmg / count) + 2) : m.dmg;
+            for (let k = 0; k < count; k++) {
+              const px = f.x + f.facing * (64 - k * 36);
+              const pyOffset = count === 1 ? 0 : (k === 0 ? -10 : k === 1 ? 14 : -26);
+              this.projectiles.push({
+                owner: f,
+                x: px,
+                startX: px,
+                y: f.y - 86 + pyOffset,
+                vx: f.facing * (m.projectile.speed + k * 40),
+                radius: m.projectile.radius,
+                kind: m.projectile.kind,
+                color: m.projectile.color,
+                maxDist: m.projectile.maxDist || 0,
+                returnable: !!m.projectile.returnable,
+                returned: false,
+                dmg: perDmg,
+                knock: m.knock,
+                dodgedSet: new Set()
+              });
+            }
           }
         }
       }
@@ -795,6 +834,7 @@ export class BattleEngine {
       if (f.stateTimer <= 0) {
         f.state = "Idle";
         f.moveType = null;
+        f.activeCombo = null;
         f.stateProgress = 0;
       }
     }
@@ -924,7 +964,7 @@ export class BattleEngine {
   _resolveAttackHitbox(attacker, defender, timeSec) {
     if (attacker.hasHitTargets.has(defender.slotIndex)) return;
     const charDef = getCharacterById(attacker.charId);
-    const m = charDef.moves[attacker.moveType];
+    const m = attacker.activeCombo || charDef.moves[attacker.moveType];
     if (!m) return;
     // Pure projectile moves without melee range skip melee hitbox
     if (m.projectile && m.range <= 0) return;
@@ -1074,12 +1114,15 @@ export class BattleEngine {
       return;
     }
 
-    // Clean Hit
+    // Clean Hit (with gentle combo damage scaling so matches stay exciting & tactical!)
     const isCounter = defender.telegraphTimer > 0;
-    const finalDmg = isCounter ? Math.round(rawDmg * 1.2) : rawDmg;
+    const comboScale = (attacker.isLocalPlayer && this.localCombo >= 5) ? 0.72
+      : (attacker.isLocalPlayer && this.localCombo >= 3) ? 0.85 : 1.0;
+    const finalDmg = Math.max(1, Math.round(rawDmg * (isCounter ? 1.2 : 1.0) * comboScale));
     defender.hp = this.isTraining ? Math.max(1, defender.hp - finalDmg) : Math.max(0, defender.hp - finalDmg);
     defender.state = "Hitstun";
     defender.moveType = null;
+    defender.activeCombo = null;
     defender.telegraphTimer = 0;
     defender.queuedCpuMove = null;
     defender.stateDuration = isHeavy ? 0.24 : 0.16;
@@ -1097,7 +1140,9 @@ export class BattleEngine {
       this.trainingHealTimer = 2.0;
       if (attacker.isLocalPlayer) {
         const cDef = getCharacterById(attacker.charId);
-        const mvName = attacker.moveType ? (cDef.moves[attacker.moveType]?.name || "") : "투사체";
+        const mvName = attacker.activeCombo
+          ? `✨${attacker.activeCombo.name}`
+          : (attacker.moveType ? (cDef.moves[attacker.moveType]?.name || "") : "투사체");
         this.trainingLastMove = `${mvName} (-${finalDmg})`;
         this.trainingComboDmg += finalDmg;
       }
