@@ -137,12 +137,12 @@ export const MOTION_ICONS = {
   /* ==================== 3. 스탠드 전신 (2.0m — 2D 풀바디 측면/수직/X교차) ==================== */
   full: {
     jab: wrapSvg(`
-      <!-- 전신 한 팔 ㄱ자 훅 -->
+      <!-- 전신 왼손(화면 좌측·초록) 가볍게 들기 -->
       <line x1="8" y1="56" x2="56" y2="56" stroke="rgba(255,255,255,0.28)"/>
-      <circle cx="28" cy="14" r="5" fill="#f5f7ff"/>
-      <path d="M28 20 V38 L21 55 M28 38 L35 55 M21 35 L21 25 L28 24" stroke="#cbd5f5" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M28 24 H44 V13" stroke="#2ed573" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="44" cy="12" r="4" fill="#2ed573"/>
+      <circle cx="34" cy="14" r="5" fill="#f5f7ff"/>
+      <path d="M34 20 V38 L27 55 M34 38 L41 55 M41 35 L41 25 L34 24" stroke="#cbd5f5" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M34 24 L20 24 L18 12" stroke="#2ed573" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="18" cy="11" r="4.2" fill="#2ed573"/>
     `, "#2ed573"),
 
     kick: wrapSvg(`
@@ -155,13 +155,13 @@ export const MOTION_ICONS = {
     `, "#ffa502"),
 
     hadoken: wrapSvg(`
-      <!-- 전신 양팔 W자('손들어!') -->
+      <!-- 전신 양손 가슴 앞 장풍 모으기! -->
       <line x1="8" y1="56" x2="56" y2="56" stroke="rgba(255,255,255,0.28)"/>
-      <circle cx="32" cy="15" r="5" fill="#f5f7ff"/>
-      <path d="M32 21 V38 L24 55 M32 38 L40 55" stroke="#f5f7ff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M16 14 V26 H48 V14" stroke="#00d2d3" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="16" cy="13" r="3.8" fill="#00d2d3"/>
-      <circle cx="48" cy="13" r="3.8" fill="#00d2d3"/>
+      <circle cx="32" cy="14" r="5" fill="#f5f7ff"/>
+      <path d="M32 20 V38 L24 55 M32 38 L40 55" stroke="#f5f7ff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M24 24 L20 33 L29 28 M40 24 L44 33 L35 28" stroke="#00d2d3" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="32" cy="28" r="5.5" fill="#00d2d3" fill-opacity="0.45" stroke="#00d2d3" stroke-width="1.8"/>
+      <circle cx="32" cy="28" r="2.2" fill="#ffffff"/>
     `, "#00d2d3"),
 
     guard: wrapSvg(`

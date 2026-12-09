@@ -4,8 +4,8 @@
  * - 폴백: 모듈 워커 미지원 구형 브라우저에서는 메인 스레드 시분할 추론으로 자동 전환
  */
 
-import { HandVisionProcessor } from "./handVision.js?v=4.1.3";
-import { PoseVisionProcessor } from "./poseVision.js?v=4.1.3";
+import { HandVisionProcessor } from "./handVision.js?v=4.2.0";
+import { PoseVisionProcessor } from "./poseVision.js?v=4.2.0";
 
 const TASKS_VISION_CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const TASKS_VISION_WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
@@ -25,6 +25,14 @@ export const CAPTURE_PRESETS = {
     shortName: "상반신 1.2m",
     distance: "거치대 1.2m",
     desc: "고인식·저피로 상반신 모드: 왼손 들기(약), 오른손 들기(강), 양손 장풍 모으기(특수), X자 가드, 만세(필살), 좌우 스웨이(회피), 고개 아래→위로 들기(점프)",
+    standHud: true
+  },
+  full: {
+    id: "full",
+    name: "스탠드 전신 (2.0m)",
+    shortName: "전신 2.0m",
+    distance: "거치대 2.0m",
+    desc: "전신 2.0m 액션 모드: 왼손 들기(약), 다리 킥/오른손(강), 양손 장풍 모으기(특수), X자 가드, 만세(필살), 사이드 스텝(회피), 제자리 점프/고개 들기(점프)",
     standHud: true
   }
 };
@@ -96,11 +104,10 @@ export class VisionManager {
   }
 
   async setPreset(preset) {
-    const safePreset = preset === "hand" ? "hand" : "upper";
-    if (!CAPTURE_PRESETS[safePreset]) return;
+    const safePreset = CAPTURE_PRESETS[preset] ? preset : "upper";
     this.preset = safePreset;
-    if (safePreset === "upper") {
-      this.poseProcessor.setPreset("upper");
+    if (safePreset === "upper" || safePreset === "full") {
+      this.poseProcessor.setPreset(safePreset);
     }
     this.lastVideoTime = -1;
     this.resetStability();
@@ -120,7 +127,7 @@ export class VisionManager {
     }
 
     try {
-      const w = new Worker(new URL("./vision.worker.js?v=4.1.3", import.meta.url), { type: "module" });
+      const w = new Worker(new URL("./vision.worker.js?v=4.2.0", import.meta.url), { type: "module" });
       w.onmessage = (e) => this._handleWorkerMessage(e.data);
       w.onerror = (err) => {
         console.warn("Vision Web Worker error, falling back to main thread:", err);
@@ -187,6 +194,7 @@ export class VisionManager {
           this.handProcessor.confirmedGesture = msg.overlay.confirmed ? "Pointing_Up" : "None";
           this._drawOverlay(this.handProcessor);
         } else {
+          this.poseProcessor.preset = msg.overlay.mode === "full" ? "full" : "upper";
           this.poseProcessor.landmarks = msg.overlay.landmarks;
           this.poseProcessor.personDetected = msg.overlay.personDetected;
           this.poseProcessor.distanceOk = msg.overlay.distanceOk;

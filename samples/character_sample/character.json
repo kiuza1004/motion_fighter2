@@ -1,0 +1,138 @@
+{
+  "schemaVersion": "1.0",
+  "id": "ninja_kage",
+  "name": "카게 (닌자)",
+  "shortName": "카게",
+  "style": "인술",
+  "archetype": "custom_sprite",
+  "emoji": "🥷",
+  "tagline": "그림자 분신과 수리검 연격 · 초고속 암살자",
+  "author": "Sample Creator",
+  "license": "CC0 / Original",
+
+  "stats": {
+    "power": 3,
+    "speed": 5,
+    "range": 4
+  },
+  "maxHp": 92,
+  "moveSpeed": 255,
+  "dodgeSpeed": 780,
+  "dodgeDur": 0.22,
+  "dodgeStyle": "blink",
+  "jumpVel": -830,
+  "gravity": 2320,
+
+  "palette": {
+    "primary": "#1e272e",
+    "secondary": "#2f3640",
+    "accent": "#e84118",
+    "glove": "#353b48",
+    "skin": "#f1c29b",
+    "hair": "#0c0f16",
+    "energy": "#00d2d3",
+    "superColor": "#9c88ff"
+  },
+  "altPalette": {
+    "primary": "#dcdde1",
+    "secondary": "#718093",
+    "accent": "#00a8ff",
+    "glove": "#2f3640",
+    "skin": "#f1c29b",
+    "hair": "#192a56",
+    "energy": "#4cd137",
+    "superColor": "#fbc531"
+  },
+
+  "sprite": {
+    "type": "spritesheet",
+    "sheetPath": "./spritesheet.png",
+    "portraitPath": "./portrait.png",
+    "frameWidth": 256,
+    "frameHeight": 256,
+    "columns": 5,
+    "rows": 2,
+    "facingDefault": "right",
+    "anchor": { "x": 128, "y": 236 },
+    "renderScale": 0.72,
+    "states": {
+      "Idle":    { "index": 0, "fps": 6 },
+      "jab":     { "index": 1, "fps": 12 },
+      "kick":    { "index": 2, "fps": 12 },
+      "hadoken": { "index": 3, "fps": 10 },
+      "Guard":   { "index": 4, "fps": 6 },
+      "super":   { "index": 5, "fps": 14 },
+      "Dodge":   { "index": 6, "fps": 10 },
+      "Jump":    { "index": 7, "fps": 8 },
+      "Hitstun": { "index": 8, "fps": 8 },
+      "KO":      { "index": 9, "fps": 6 }
+    }
+  },
+
+  "moves": {
+    "jab": {
+      "name": "단검 베기",
+      "shortLabel": "단검",
+      "dmg": 7,
+      "range": 135,
+      "dur": 0.19,
+      "hitAt": 0.05,
+      "hitEnd": 0.13,
+      "knock": 30,
+      "superGain": 11,
+      "heavy": false,
+      "lunge": 240,
+      "sfx": "clawSlash"
+    },
+    "kick": {
+      "name": "선풍 발차기",
+      "shortLabel": "선풍각",
+      "dmg": 15,
+      "range": 162,
+      "dur": 0.32,
+      "hitAt": 0.10,
+      "hitEnd": 0.21,
+      "knock": 78,
+      "superGain": 16,
+      "heavy": true,
+      "lunge": 300,
+      "sfx": "spinKick"
+    },
+    "hadoken": {
+      "name": "수리검 투척",
+      "shortLabel": "수리검",
+      "dmg": 11,
+      "range": 0,
+      "dur": 0.33,
+      "hitAt": 0.12,
+      "hitEnd": 0.17,
+      "knock": 45,
+      "superGain": 12,
+      "heavy": false,
+      "projectile": {
+        "kind": "boomerang",
+        "speed": 740,
+        "radius": 22,
+        "color": "#00d2d3",
+        "returnable": false
+      },
+      "sfx": "windSlash"
+    },
+    "super": {
+      "name": "그림자 난무",
+      "shortLabel": "그림자난무",
+      "dmg": 36,
+      "range": 280,
+      "dur": 0.72,
+      "hitAt": 0.14,
+      "hitEnd": 0.60,
+      "knock": 150,
+      "superGain": 0,
+      "heavy": true,
+      "invincible": true,
+      "lunge": 460,
+      "superKind": "rushBarrage",
+      "sfx": "superRush"
+    }
+  }
+}

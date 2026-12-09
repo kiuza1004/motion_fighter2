@@ -1,0 +1,47 @@
+{
+  "schemaVersion": "1.0",
+  "defaultVolume": 0.35,
+  "fadeMs": 400,
+  "tracks": [
+    {
+      "id": "bgm_dojo",
+      "title": "도장의 결투 (샘플 테마)",
+      "scene": "dojo",
+      "src": "./sample_dojo_theme.wav",
+      "fallbackSrc": "",
+      "format": "audio/wav",
+      "bpm": 128,
+      "loop": true,
+      "loopStartSec": 0.0,
+      "loopEndSec": 7.5,
+      "volume": 0.35,
+      "author": "Motion Fighter 2 Sample Synth",
+      "license": "CC0 / Original"
+    },
+    {
+      "id": "bgm_title_example",
+      "title": "타이틀 메인 테마 (예시 슬롯)",
+      "scene": "title",
+      "src": "./your_title_bgm.mp3",
+      "fallbackSrc": "./your_title_bgm.ogg",
+      "format": "audio/mpeg",
+      "bpm": 120,
+      "loop": true,
+      "loopStartSec": 0.0,
+      "loopEndSec": 0.0,
+      "volume": 0.30,
+      "author": "Your Name",
+      "license": "Original / Royalty-Free"
+    }
+  ],
+  "sceneKeys": [
+    "title",
+    "select",
+    "dojo",
+    "ring",
+    "sanctum",
+    "savanna",
+    "training",
+    "victory"
+  ]
+}

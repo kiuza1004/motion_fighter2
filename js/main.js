@@ -6,16 +6,16 @@
  * - 2~4인 WebRTC P2P 멀티플레이 로비 및 30Hz 상태 동기화
  */
 
-import { CHARACTERS, getCharacterById } from "./config/characters.js?v=4.1.3";
-import { STAGES, getStageById } from "./config/stages.js?v=4.1.3";
-import { SoundEngine } from "./audio/soundEngine.js?v=4.1.3";
-import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=4.1.3";
-import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=4.1.3";
-import { BattleEngine } from "./engine/battleEngine.js?v=4.1.3";
-import { NetworkManager } from "./net/networkManager.js?v=4.1.3";
-import { getMotionIconSvg } from "./ui/motionIcons.js?v=4.1.3";
-import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=4.1.3";
-import { MatchRecorder } from "./media/matchRecorder.js?v=4.1.3";
+import { CHARACTERS, getCharacterById } from "./config/characters.js?v=4.2.0";
+import { STAGES, getStageById } from "./config/stages.js?v=4.2.0";
+import { SoundEngine } from "./audio/soundEngine.js?v=4.2.0";
+import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=4.2.0";
+import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=4.2.0";
+import { BattleEngine } from "./engine/battleEngine.js?v=4.2.0";
+import { NetworkManager } from "./net/networkManager.js?v=4.2.0";
+import { getMotionIconSvg } from "./ui/motionIcons.js?v=4.2.0";
+import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=4.2.0";
+import { MatchRecorder } from "./media/matchRecorder.js?v=4.2.0";
 
 const MODE_DESCRIPTIONS = {
   hybrid: "전면 카메라 모션 인식 + 하단 아케이드 버튼 동시 작동 (급박한 순간 비상 터치 지원)",
@@ -41,6 +41,15 @@ const PRESET_CHECKLIST_GUIDES = {
     super: "양손 머리 위로 활짝 만세!",
     dodge: () => "초록 기준선에서 상체 좌/우 기울이기",
     jump: "고개를 아래에서 위로 들기 (턱 치켜들기)!"
+  },
+  full: {
+    jab: "왼손(초록 점)만 어깨 위로 가볍게 들기!",
+    kick: "한쪽 다리를 옆/위로 높게 차올리기 (또는 오른손)!",
+    hadoken: "양손을 가슴·턱 앞으로 가까이 모으기(장풍)!",
+    guard: "양팔 가슴 앞에서 X자로 교차하기!",
+    super: "양손 머리 위로 활짝 만세!",
+    dodge: () => "초록 기준선에서 좌/우 사이드 스텝",
+    jump: "제자리 점프 또는 고개 아래→위로 들기!"
   }
 };
 
@@ -177,8 +186,7 @@ function updateActionButtonLabels() {
  * 2. VISION ENGINE & PRESET / STAND HUD MANAGEMENT
  * ========================================================================= */
 async function setCapturePreset(preset) {
-  const safePreset = preset === "hand" ? "hand" : "upper";
-  if (!CAPTURE_PRESETS[safePreset]) return;
+  const safePreset = CAPTURE_PRESETS[preset] ? preset : "upper";
   app.capturePreset = safePreset;
 
   // Sync all preset tab UIs (Title, Test, Game HUD)
@@ -205,7 +213,9 @@ async function setCapturePreset(preset) {
   document.getElementById("chk-sub-dodge").textContent = guide.dodge(app.vision.tiltThreshold);
   document.getElementById("chk-sub-jump").textContent = guide.jump;
   document.getElementById("sensitivity-label").textContent =
-    safePreset === "hand" ? "고개 기울기 민감도" : "상반신 회피·점프 민감도";
+    safePreset === "hand" ? "고개 기울기 민감도"
+      : safePreset === "full" ? "전신 회피·점프 민감도"
+      : "상반신 회피·점프 민감도";
 
   selectDemoAction(app.watchingAction);
   await app.vision.setPreset(safePreset);

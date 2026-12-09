@@ -41,7 +41,7 @@ const missingIds = [...new Set(idMatches)].filter(id => !html.includes(`id="${id
 assert.strictEqual(missingIds.length, 0, `Missing HTML IDs: ${missingIds.join(", ")}`);
 console.log(`   OK (${new Set(idMatches).size} referenced IDs verified in index.html)`);
 
-console.log("3) Verifying 6 Characters, 4 Stages, and 2 Capture Presets (Full-body hidden)...");
+console.log("3) Verifying 6 Characters, 4 Stages, and 3 Capture Presets (hand / upper 1.2m / full 2.0m)...");
 assert.strictEqual(CHARACTERS.length, 6, "Must have 6 characters");
 assert.deepStrictEqual(
   CHARACTERS.map(c => c.id),
@@ -53,9 +53,9 @@ for (const c of CHARACTERS) {
   }
 }
 assert.strictEqual(STAGES.length, 4, "Must have 4 stages");
-assert.deepStrictEqual(Object.keys(CAPTURE_PRESETS), ["hand", "upper"]);
-assert(!html.includes('data-preset="full"'), "Full-body preset button must be hidden from HTML menus");
-console.log("   OK (6 characters, 4 stages, 2 active presets verified; full-body hidden)");
+assert.deepStrictEqual(Object.keys(CAPTURE_PRESETS), ["hand", "upper", "full"]);
+assert(html.includes('data-preset="full"'), "Full-body 2.0m preset button must be present in HTML menus");
+console.log("   OK (6 characters, 4 stages, 3 active presets verified)");
 
 console.log("4) Running headless BattleEngine simulations (1v1, 4P FFA, 2v2 Team, Net Sync)...");
 const mockSound = { play() {} };
@@ -168,8 +168,7 @@ function makePose(cx = 0.36, overrides = {}, jitter = 0) {
   return lm;
 }
 
-{
-  const preset = "upper";
+for (const preset of ["upper", "full"]) {
   const pose = new PoseVisionProcessor();
   pose.setPreset(preset);
   const fired = [];
@@ -220,16 +219,23 @@ function makePose(cx = 0.36, overrides = {}, jitter = 0) {
   // Return to neutral
   for (let i = 0; i < 6; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
 
-  // 5d-2. Effortless Right-Hand Raise (lm[16] above shoulder line, left hand down) -> MUST trigger kick ONCE!
+  // 5d-2. Kick (1.2m: Right-Hand Raise | 2.0m: Real Side/High Leg Kick!) -> MUST trigger kick ONCE!
   const kickFired = [];
   for (let i = 0; i < 6; i++) {
     t += 55;
-    pose.evaluateLandmarks(makePose(0.36, {
-      14: { x: 0.22, y: 0.40 },
-      16: { x: 0.24, y: 0.30 }
-    }), t, (a) => kickFired.push(a));
+    if (preset === "full") {
+      pose.evaluateLandmarks(makePose(0.36, {
+        25: { x: 0.54, y: 0.62 },
+        27: { x: 0.68, y: 0.62 }
+      }), t, (a) => kickFired.push(a));
+    } else {
+      pose.evaluateLandmarks(makePose(0.36, {
+        14: { x: 0.22, y: 0.40 },
+        16: { x: 0.24, y: 0.30 }
+      }), t, (a) => kickFired.push(a));
+    }
   }
-  assert.deepStrictEqual(kickFired, ["kick"], `[${preset}] Expected single right-hand kick, got: ${kickFired.join(",")}`);
+  assert.deepStrictEqual(kickFired, ["kick"], `[${preset}] Expected single kick, got: ${kickFired.join(",")}`);
 
   // Return to neutral
   for (let i = 0; i < 6; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
@@ -326,6 +332,23 @@ function makePose(cx = 0.36, overrides = {}, jitter = 0) {
   }
   assert.deepStrictEqual(chinJump, ["jump"], `[${preset}] Expected single direct chin-up jump, got: ${chinJump.join(",")}`);
 
+  // 5g-4. Full-body 2.0m Vertical Hop Jump (shoulders + nose rise together!) -> MUST trigger jump ONCE!
+  if (preset === "full") {
+    for (let i = 0; i < 10; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
+    const hopJump = [];
+    for (let i = 0; i < 5; i++) {
+      t += 55;
+      pose.evaluateLandmarks(makePose(0.36, {
+        0:  { y: 0.16 },
+        7:  { y: 0.15 },
+        8:  { y: 0.15 },
+        11: { y: 0.28 },
+        12: { y: 0.28 }
+      }), t, (a) => hopJump.push(a));
+    }
+    assert.deepStrictEqual(hopJump, ["jump"], `[${preset}] Expected single full-body vertical hop jump, got: ${hopJump.join(",")}`);
+  }
+
   // 5h. Real-world edge cases:
   //   (1) Opposite hand resting comfortably at chest height (not rigidly at waist) -> Left hand raise STILL fires jab!
   for (let i = 0; i < 8; i++) { t += 55; pose.evaluateLandmarks(makePose(0.36), t, () => {}); }
@@ -369,32 +392,34 @@ function makePose(cx = 0.36, overrides = {}, jitter = 0) {
   }
   assert.strictEqual(closeCalib, true, "Close portrait phone framing (shoulderW=0.78) must be accepted and calibrated!");
 
-  //   (4) Regression test for v4.1.3: switching hand -> upper WHILE hand model is loading MUST still init poseProcessor!
+  //   (4) Regression test for v4.1.3+: switching hand -> upper/full WHILE hand model is loading MUST still init poseProcessor!
   const vm = new VisionManager();
   vm.workerFailed = true;
   vm.running = true;
   vm.tasksModule = { FilesetResolver: { forVisionTasks: async () => ({}) } };
   vm.visionFileset = {};
-  vm.handProcessor.init = async () => { await new Promise(r => setTimeout(r, 120)); vm.handProcessor.initialized = true; return true; };
-  vm.poseProcessor.init = async () => { await new Promise(r => setTimeout(r, 40)); vm.poseProcessor.initialized = true; return true; };
+  vm.handProcessor.init = async () => { await new Promise(r => setTimeout(r, 80)); vm.handProcessor.initialized = true; return true; };
+  vm.poseProcessor.init = async () => { await new Promise(r => setTimeout(r, 30)); vm.poseProcessor.initialized = true; return true; };
   const pHand = vm.ensureCurrentModels();
-  await new Promise(r => setTimeout(r, 20));
-  const pUpper = vm.setPreset("upper");
-  await Promise.all([pHand, pUpper]);
-  assert.strictEqual(vm.poseProcessor.initialized, true, "Switching hand -> upper mid-load MUST initialize poseProcessor!");
+  await new Promise(r => setTimeout(r, 15));
+  const pTarget = vm.setPreset(preset);
+  await Promise.all([pHand, pTarget]);
+  assert.strictEqual(vm.poseProcessor.initialized, true, `Switching hand -> ${preset} mid-load MUST initialize poseProcessor!`);
+  assert.strictEqual(vm.poseProcessor.preset, preset, `poseProcessor preset must match ${preset}`);
 }
-console.log("   OK (0 false positives during stillness/resting/background, all 7 effortless 1.2m poses verified!)");
+console.log("   OK (0 false positives during stillness/resting/background, all 7 poses verified across 1.2m & 2.0m!)");
 
-console.log("6) Verifying distinct SVG motion illustrations per active preset (hand vs 1.2m)...");
+console.log("6) Verifying distinct SVG motion illustrations per active preset (hand vs 1.2m vs 2.0m)...");
 for (const act of ["jab", "kick", "hadoken", "guard", "super", "dodge", "jump"]) {
   const sHand = getMotionIconSvg("hand", act);
   const sUpper = getMotionIconSvg("upper", act);
-  assert(sHand.includes("<svg") && sUpper.includes("<svg"), `Missing SVG for ${act}`);
-  assert(sHand !== sUpper, `Motion icons must differ between hand and upper for ${act}`);
+  const sFull = getMotionIconSvg("full", act);
+  assert(sHand.includes("<svg") && sUpper.includes("<svg") && sFull.includes("<svg"), `Missing SVG for ${act}`);
+  assert(sHand !== sUpper && sUpper !== sFull && sHand !== sFull, `Motion icons must differ per preset for ${act}`);
 }
 const visited = [];
 const demo = new MotionDemoPlayer(null, (act) => visited.push(act));
-for (const p of ["hand", "upper"]) {
+for (const p of ["hand", "upper", "full"]) {
   for (const a of DEMO_ORDER) {
     demo.setTarget(p, a, true);
     const m = demo.getMeta();

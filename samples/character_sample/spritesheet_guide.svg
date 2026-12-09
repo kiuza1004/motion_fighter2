@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="512" viewBox="0 0 1280 512">
+  <!-- MOTION FIGHTER 2 — External Character Sprite Sheet Guide (1280x512 = 5x2 grid of 256x256 cells) -->
+  <!-- Default Facing: RIGHT (+X) | Foot Anchor per cell: (128, 236) | Background: Transparent PNG -->
+  <defs>
+    <pattern id="checker" width="16" height="16" patternUnits="userSpaceOnUse">
+      <rect width="16" height="16" fill="#111827"/>
+      <rect width="8" height="8" fill="#192338"/>
+      <rect x="8" y="8" width="8" height="8" fill="#192338"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="512" fill="url(#checker)"/>
+  <!-- Grid Lines -->
+  <g stroke="#38bdf8" stroke-opacity="0.5" stroke-width="2">
+    <line x1="256" y1="0" x2="256" y2="512"/>
+    <line x1="512" y1="0" x2="512" y2="512"/>
+    <line x1="768" y1="0" x2="768" y2="512"/>
+    <line x1="1024" y1="0" x2="1024" y2="512"/>
+    <line x1="0" y1="256" x2="1280" y2="256"/>
+  </g>
+  <!-- Safe Zone & Foot Anchor (128, 236) in every 256x256 cell -->
+  <g font-family="sans-serif" font-weight="700" font-size="14" fill="#e2e8f0">
+    <!-- Row 0 -->
+    <g transform="translate(0,0)"><rect x="28" y="24" width="200" height="212" fill="none" stroke="#2ed573" stroke-dasharray="5 4"/><line x1="116" y1="236" x2="140" y2="236" stroke="#ff4757" stroke-width="2"/><line x1="128" y1="224" x2="128" y2="248" stroke="#ff4757" stroke-width="2"/><text x="12" y="20">0: Idle (대기 · 우측향)</text></g>
+    <g transform="translate(256,0)"><rect x="28" y="24" width="200" height="212" fill="none" stroke="#2ed573" stroke-dasharray="5 4"/><line x1="116" y1="236" x2="140" y2="236" stroke="#ff4757" stroke-width="2"/><line x1="128" y1="224" x2="128" y2="248" stroke="#ff4757" stroke-width="2"/><text x="12" y="20">1: jab (약공격)</text></g>
+    <g transform="translate(512,0)"><rect x="28" y="24" width="200" height="212" fill="none" stroke="#ffa502" stroke-dasharray="5 4"/><line x1="116" y1="236" x2="140" y2="236" stroke="#ff4757" stroke-width="2"/><line x1="128" y1="224" x2="128" y2="248" stroke="#ff4757" stroke-width="2"/><text x="12" y="20">2: kick (강공격)</text></g>
+    <g transform="translate(768,0)"><rect x="28" y="24" width="200" height="212" fill="none" stroke="#00d2d3" stroke-dasharray="5 4"/><line x1="116" y1="236" x2="140" y2="236" stroke="#ff4757" stroke-width="2"/><line x1="128" y1="224" x2="128" y2="248" stroke="#ff4757" stroke-width="2"/><text x="12" y="20">3: hadoken (특수기)</text></g>
+    <g transform="translate(1024,0)"><rect x="28" y="24" width="200" height="212" fill="none" stroke="#70a1ff" stroke-dasharray="5 4"/><line x1="116" y1="236" x2="140" y2="236" stroke="#ff4757" stroke-width="2"/><line x1="128" y1="224" x2="128" y2="248" stroke="#ff4757" stroke-width="2"/><text x="12" y="20">4: Guard (가드)</text></g>
+    <!-- Row 1 -->
+    <g transform="translate(0,256)"><rect x="28" y="24" width="200" height="212" fill="none" stroke="#ffd32a" stroke-dasharray="5 4"/><line x1="116" y1="236" x2="140" y2="236" stroke="#ff4757" stroke-width="2"/><line x1="128" y1="224" x2="128" y2="248" stroke="#ff4757" stroke-width="2"/><text x="12" y="20">5: super (필살기)</text></g>
+    <g transform="translate(256,256)"><rect x="28" y="24" width="200" height="212" fill="none" stroke="#a29bfe" stroke-dasharray="5 4"/><line x1="116" y1="236" x2="140" y2="236" stroke="#ff4757" stroke-width="2"/><line x1="128" y1="224" x2="128" y2="248" stroke="#ff4757" stroke-width="2"/><text x="12" y="20">6: Dodge (회피)</text></g>
+    <g transform="translate(512,256)"><rect x="28" y="24" width="200" height="212" fill="none" stroke="#18dcff" stroke-dasharray="5 4"/><line x1="116" y1="236" x2="140" y2="236" stroke="#ff4757" stroke-width="2"/><line x1="128" y1="224" x2="128" y2="248" stroke="#ff4757" stroke-width="2"/><text x="12" y="20">7: Jump (점프)</text></g>
+    <g transform="translate(768,256)"><rect x="28" y="24" width="200" height="212" fill="none" stroke="#ff6b81" stroke-dasharray="5 4"/><line x1="116" y1="236" x2="140" y2="236" stroke="#ff4757" stroke-width="2"/><line x1="128" y1="224" x2="128" y2="248" stroke="#ff4757" stroke-width="2"/><text x="12" y="20">8: Hitstun (피격)</text></g>
+    <g transform="translate(1024,256)"><rect x="28" y="24" width="200" height="212" fill="none" stroke="#94a3b8" stroke-dasharray="5 4"/><line x1="116" y1="236" x2="140" y2="236" stroke="#ff4757" stroke-width="2"/><line x1="128" y1="224" x2="128" y2="248" stroke="#ff4757" stroke-width="2"/><text x="12" y="20">9: KO (다운)</text></g>
+  </g>
+</svg>

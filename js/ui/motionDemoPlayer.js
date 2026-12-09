@@ -27,13 +27,13 @@ const DEMO_META = {
     jump:    { title: "점프 — 고개 아래에서 위로 들기!",     tip: "고개를 살짝 숙였다가 위로 휙 들거나 턱을 위로 치켜드세요!", color: "#18dcff" }
   },
   full: {
-    jab:     { title: "약공격 — 한 팔 ㄱ자/옆 훅!",     tip: "한 팔만 어깨~귀 옆으로 ㄱ자 훅(또는 옆 뻗기)!",    color: "#2ed573" },
-    kick:    { title: "강공격 — 다리 옆/위로 킥!",      tip: "한쪽 무릎이나 다리를 옆·위로 높게 차올리세요",      color: "#ffa502" },
-    hadoken: { title: "특수기 — 양팔 W자('손들어!')",   tip: "양팔을 귀 옆으로 W자(또는 양옆 T자)로 펼치세요!",   color: "#00d2d3" },
-    guard:   { title: "가드 — 가슴 앞 X자 교차!",      tip: "양팔을 가슴 앞에서 X자로 교차해 방어하세요",        color: "#70a1ff" },
-    super:   { title: "필살기 — 양팔 높이 만세!",       tip: "양팔을 머리 위로 쭉 뻗어 Y자 만세하세요",          color: "#ffd32a" },
-    dodge:   { title: "좌/우 회피 — 사이드 스텝",       tip: "초록 기준선에서 발을 옮겨 좌/우로 크게 이동하세요", color: "#a29bfe" },
-    jump:    { title: "점프 — 제자리 두 발 점프!",      tip: "두 발이 바닥에서 완전히 뜨도록 제자리 점프!",       color: "#18dcff" }
+    jab:     { title: "약공격 — 왼손(초록) 가볍게 들기!",    tip: "왼손만 어깨 위로 가볍게 올렸다 내리세요",               color: "#2ed573" },
+    kick:    { title: "강공격 — 다리 옆/위로 킥!",          tip: "한쪽 무릎이나 다리를 옆·위로 높게 차올리세요 (오른손도 가능)", color: "#ffa502" },
+    hadoken: { title: "특수기 — 양손 장풍 모으기!",          tip: "양손을 가슴·턱 앞에서 박수치듯 가까이 모으세요!",       color: "#00d2d3" },
+    guard:   { title: "가드 — 가슴 앞 X자 교차!",            tip: "양팔을 가슴 앞에서 X자로 교차해 방어하세요",            color: "#70a1ff" },
+    super:   { title: "필살기 — 양손 머리 위 만세!",         tip: "양손을 머리 위로 활짝 벌려 만세하세요",                 color: "#ffd32a" },
+    dodge:   { title: "좌/우 회피 — 사이드 스텝",            tip: "초록 기준선에서 발을 옮겨 좌/우로 이동하세요",          color: "#a29bfe" },
+    jump:    { title: "점프 — 제자리 점프 / 고개 들기!",     tip: "제자리 점프 또는 고개를 아래에서 위로 들어도 발동!",    color: "#18dcff" }
   }
 };
 
@@ -342,10 +342,19 @@ export class MotionDemoPlayer {
       rWr = { x: lerp(rWr.x, rSh.x - 14 * scale, k), y: lerp(rWr.y, headY + 2 * scale, k) };
       this._drawTargetRing(ctx, rSh.x - 14 * scale, headY + 2 * scale, accent, k);
     } else if (this.action === "kick") {
-      // Right Hand (screen-right in mirrored view -> lSh side on viewer's right!) rises easily above shoulder!
-      lEl = { x: lerp(lEl.x, lSh.x + 16 * scale, k), y: lerp(lEl.y, shY + 4 * scale, k) };
-      lWr = { x: lerp(lWr.x, lSh.x + 14 * scale, k), y: lerp(lWr.y, headY + 2 * scale, k) };
-      this._drawTargetRing(ctx, lSh.x + 14 * scale, headY + 2 * scale, accent, k);
+      if (isFull) {
+        // Full-body 2.0m: Taekwondo side/high leg kick!
+        lKnee = { x: lerp(lKnee.x, lHip.x + 28 * scale, k), y: lerp(lKnee.y, hipY - 4 * scale, k) };
+        lFoot = { x: lerp(lFoot.x, lHip.x + 56 * scale, k), y: lerp(lFoot.y, hipY - 12 * scale, k) };
+        rEl = { x: lerp(rEl.x, rSh.x - 16 * scale, k), y: lerp(rEl.y, shY + 14 * scale, k) };
+        rWr = { x: lerp(rWr.x, rSh.x - 24 * scale, k), y: lerp(rWr.y, shY + 8 * scale, k) };
+        this._drawTargetRing(ctx, lHip.x + 56 * scale, hipY - 12 * scale, accent, k);
+      } else {
+        // Upper 1.2m: Right Hand (screen-right in mirrored view -> lSh side on viewer's right!) rises easily above shoulder!
+        lEl = { x: lerp(lEl.x, lSh.x + 16 * scale, k), y: lerp(lEl.y, shY + 4 * scale, k) };
+        lWr = { x: lerp(lWr.x, lSh.x + 14 * scale, k), y: lerp(lWr.y, headY + 2 * scale, k) };
+        this._drawTargetRing(ctx, lSh.x + 14 * scale, headY + 2 * scale, accent, k);
+      }
     } else if (this.action === "hadoken") {
       // Both Hands Brought Together (Hadoken Clap!) right in front of chest!
       lEl = { x: lerp(lEl.x, lSh.x + 10 * scale, k), y: lerp(lEl.y, shY + 18 * scale, k) };
