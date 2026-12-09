@@ -226,6 +226,11 @@ export class BgmEngine {
 
     // Battle theme selection mode: "auto" (stage match + rematch rotate) | "shuffle" | specific theme id
     this.battleThemeMode = "auto";
+    this.pinnedTrackId = null; // User-chosen locked track (built-in 11 tracks or custom local audio)
+    this.customTracks = [];
+    this._customCounter = 0;
+    this._activeCustomEl = null;
+    this._onChange = null;
     this._shuffleIndex = 0;
     this._rematchCount = 0;
 
@@ -272,19 +277,26 @@ export class BgmEngine {
   setMuted(muted) {
     this.muted = !!muted;
     this._applyGain(0.12);
+    this._syncCustomAudioState();
   }
 
   setEnabled(enabled) {
     this.enabled = !!enabled;
     if (!this.enabled) {
       this._applyGain(0.18);
+      if (this._activeCustomEl) {
+        try { this._activeCustomEl.pause(); } catch {}
+      }
     } else {
       this._ensureNodes();
       this._applyGain(0.25);
-      if (this.currentTrack && !this._isPlaying) {
+      if (this.currentTrack?.isCustom) {
+        this._startCustomAudio(this.currentTrack);
+      } else if (this.currentTrack && !this._isPlaying) {
         this._startScheduler();
       }
     }
+    this._onChange?.();
     return this.enabled;
   }
 
@@ -295,10 +307,108 @@ export class BgmEngine {
   setVolume(vol) {
     this.volume = Math.max(0.02, Math.min(0.6, vol));
     this._applyGain(0.15);
+    this._syncCustomAudioState();
   }
 
   setClimax(active) {
     this.climaxMode = !!active;
+    if (this._activeCustomEl) {
+      try { this._activeCustomEl.playbackRate = this.climaxMode ? 1.07 : 1.0; } catch {}
+    }
+  }
+
+  setOnChange(cb) {
+    this._onChange = cb;
+  }
+
+  getAllTrackGroups() {
+    return {
+      battle: BATTLE_BGM_THEMES,
+      scene: Object.values(SCENE_BGM_TRACKS),
+      custom: this.customTracks
+    };
+  }
+
+  findTrackById(id) {
+    if (!id) return null;
+    return (
+      BATTLE_BGM_THEMES.find(t => t.id === id) ||
+      Object.values(SCENE_BGM_TRACKS).find(t => t.id === id) ||
+      this.customTracks.find(t => t.id === id) ||
+      null
+    );
+  }
+
+  addCustomFile(fileName, objectUrl) {
+    const clean = String(fileName || "내 음악").replace(/\.[^.]+$/, "").trim() || "내 음악";
+    const shortName = clean.length > 7 ? `${clean.slice(0, 7)}…` : clean;
+    const track = {
+      id: `custom_${++this._customCounter}`,
+      name: `🎧 ${clean}`,
+      shortName: `🎧${shortName}`,
+      genre: "내 음악 파일",
+      bpm: null,
+      isCustom: true,
+      url: objectUrl,
+      audioEl: null,
+      sourceNode: null
+    };
+    this.customTracks.push(track);
+    this._onChange?.();
+    return track;
+  }
+
+  removeCustomTrack(trackId) {
+    const idx = this.customTracks.findIndex(t => t.id === trackId);
+    if (idx < 0) return false;
+    const [removed] = this.customTracks.splice(idx, 1);
+    if (removed.audioEl) {
+      try { removed.audioEl.pause(); removed.audioEl.src = ""; } catch {}
+    }
+    if (this._activeCustomEl && this._activeCustomEl === removed.audioEl) {
+      this._activeCustomEl = null;
+    }
+    if (removed.url && typeof URL !== "undefined" && URL.revokeObjectURL) {
+      try { URL.revokeObjectURL(removed.url); } catch {}
+    }
+    if (this.pinnedTrackId === trackId || this.currentTrack?.id === trackId) {
+      this.pinnedTrackId = null;
+      this.setAutoMode();
+    } else {
+      this._onChange?.();
+    }
+    return true;
+  }
+
+  selectTrack(trackId, pin = true) {
+    const track = this.findTrackById(trackId);
+    if (!track) return null;
+    this.pinnedTrackId = pin ? track.id : null;
+    if (!this.enabled) this.enabled = true;
+    this._switchTrack(track);
+    this._onChange?.();
+    return track;
+  }
+
+  setAutoMode() {
+    this.pinnedTrackId = null;
+    this.battleThemeMode = "auto";
+    if (!this.enabled) this.enabled = true;
+    if (this.currentContext === "battle") {
+      this.playBattle(this.currentStageId, false);
+    } else {
+      this.playScene(this.currentContext || "title");
+    }
+    this._onChange?.();
+  }
+
+  setShuffleMode() {
+    this.pinnedTrackId = null;
+    this.battleThemeMode = "shuffle";
+    if (!this.enabled) this.enabled = true;
+    const next = this._pickBattleTrack(this.currentStageId, true);
+    this._switchTrack(next);
+    this._onChange?.();
   }
 
   getBattleModeList() {
@@ -307,6 +417,9 @@ export class BgmEngine {
 
   getCurrentBattleButtonLabel() {
     if (!this.enabled) return "🎵 OFF";
+    if (this.pinnedTrackId && this.currentTrack) {
+      return `📌 ${this.currentTrack.shortName || "고정곡"}`;
+    }
     if (this.battleThemeMode === "auto") {
       return this.currentTrack?.shortName ? `🎵 ${this.currentTrack.shortName}` : "🎵 자동";
     }
@@ -319,16 +432,21 @@ export class BgmEngine {
 
   getCurrentTrackTitle() {
     if (!this.enabled) return "BGM 꺼짐";
-    return this.currentTrack ? `${this.currentTrack.name} (${this.currentTrack.bpm} BPM)` : "대기 중";
+    if (!this.currentTrack) return "대기 중";
+    const bpmText = this.currentTrack.bpm ? ` (${this.currentTrack.bpm} BPM)` : " (로컬 음원)";
+    const prefix = this.pinnedTrackId ? "📌 고정 · " : (this.battleThemeMode === "shuffle" ? "🔀 셔플 · " : "");
+    return `${prefix}${this.currentTrack.name}${bpmText}`;
   }
 
   cycleBattleTheme() {
+    this.pinnedTrackId = null;
     const modes = this.getBattleModeList();
     const idx = modes.indexOf(this.battleThemeMode);
     this.battleThemeMode = modes[(idx + 1) % modes.length];
     if (this.currentContext === "battle" || this.currentContext === "training") {
       this.playBattle(this.currentStageId, false);
     }
+    this._onChange?.();
     return {
       mode: this.battleThemeMode,
       label: this.getCurrentBattleButtonLabel(),
@@ -354,11 +472,22 @@ export class BgmEngine {
   }
 
   playScene(sceneKey) {
-    const track = SCENE_BGM_TRACKS[sceneKey] || SCENE_BGM_TRACKS.title;
     this.currentContext = sceneKey;
     this.climaxMode = false;
+    if (this.pinnedTrackId) {
+      const pinned = this.findTrackById(this.pinnedTrackId);
+      if (pinned) {
+        if (this.currentTrack?.id !== pinned.id || (!this._isPlaying && !this._activeCustomEl)) {
+          this._switchTrack(pinned);
+        }
+        return pinned;
+      }
+      this.pinnedTrackId = null;
+    }
+    const track = SCENE_BGM_TRACKS[sceneKey] || SCENE_BGM_TRACKS.title;
     if (this.currentTrack?.id === track.id && this._isPlaying) return track;
     this._switchTrack(track);
+    this._onChange?.();
     return track;
   }
 
@@ -367,9 +496,76 @@ export class BgmEngine {
     this.currentContext = "battle";
     this.climaxMode = false;
     if (isNewMatch) this._rematchCount++;
+    if (this.pinnedTrackId) {
+      const pinned = this.findTrackById(this.pinnedTrackId);
+      if (pinned) {
+        if (this.currentTrack?.id !== pinned.id || (!this._isPlaying && !this._activeCustomEl)) {
+          this._switchTrack(pinned);
+        }
+        return pinned;
+      }
+      this.pinnedTrackId = null;
+    }
     const track = this._pickBattleTrack(this.currentStageId, isNewMatch);
     this._switchTrack(track);
+    this._onChange?.();
     return track;
+  }
+
+  _stopCustomAudio() {
+    if (this._activeCustomEl) {
+      try {
+        this._activeCustomEl.pause();
+        this._activeCustomEl.currentTime = 0;
+      } catch {}
+      this._activeCustomEl = null;
+    }
+  }
+
+  _syncCustomAudioState() {
+    if (!this._activeCustomEl) return;
+    if (this._activeCustomEl._routedToWebAudio) {
+      this._activeCustomEl.volume = 1;
+    } else {
+      this._activeCustomEl.volume = (this.enabled && !this.muted) ? Math.min(1, this.volume * 2.2) : 0;
+    }
+    try { this._activeCustomEl.playbackRate = this.climaxMode ? 1.07 : 1.0; } catch {}
+  }
+
+  _startCustomAudio(track) {
+    if (typeof Audio === "undefined") return;
+    this._stopCustomAudio();
+    if (this._timerId) {
+      clearInterval(this._timerId);
+      this._timerId = null;
+    }
+    this._isPlaying = false;
+
+    if (!track.audioEl) {
+      const el = new Audio(track.url);
+      el.loop = true;
+      el.crossOrigin = "anonymous";
+      // Route through Web Audio _bgmGain so volume, mute & video recording mix cleanly
+      try {
+        if (this._ensureNodes() && this.sound?.ctx?.createMediaElementSource) {
+          const srcNode = this.sound.ctx.createMediaElementSource(el);
+          srcNode.connect(this._bgmGain);
+          el._routedToWebAudio = true;
+          track.sourceNode = srcNode;
+        }
+      } catch {
+        el._routedToWebAudio = false;
+      }
+      track.audioEl = el;
+    }
+
+    this._activeCustomEl = track.audioEl;
+    this._syncCustomAudioState();
+    this._applyGain(0.15);
+    try {
+      this._activeCustomEl.currentTime = 0;
+      this._activeCustomEl.play()?.catch(() => {});
+    } catch {}
   }
 
   _switchTrack(track) {
@@ -377,7 +573,17 @@ export class BgmEngine {
     this._step = 0;
     this._cyclesOnTrack = 0;
 
-    if (!this.enabled) return;
+    if (!this.enabled) {
+      this._stopCustomAudio();
+      return;
+    }
+
+    if (track?.isCustom) {
+      this._startCustomAudio(track);
+      return;
+    }
+
+    this._stopCustomAudio();
     if (!this._ensureNodes()) return;
 
     this._applyGain(0.18);
@@ -399,6 +605,7 @@ export class BgmEngine {
   }
 
   stop() {
+    this._stopCustomAudio();
     if (this._timerId) {
       clearInterval(this._timerId);
       this._timerId = null;

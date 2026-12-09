@@ -6,8 +6,8 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <title>MOTION FIGHTER 2 (v5.2.0) — 9종 캐릭터(아케이드 스프라이트 3종 추가) · 45종 연계 필살기</title>
-  <link rel="stylesheet" href="./styles/main.css?v=5.2.0" />
+  <title>MOTION FIGHTER 2 (v5.3.0) — 9종 캐릭터 · BGM 주크박스(미리듣기/내 음악) · 45종 필살기</title>
+  <link rel="stylesheet" href="./styles/main.css?v=5.3.0" />
   <!-- PeerJS 1.5.4 (무료 공용 WebRTC P2P 시그널링, 하위 호환성 우수) -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
 </head>
@@ -16,7 +16,7 @@
   <!-- ==================== 1. MAIN TITLE SCREEN ==================== -->
   <section id="title-screen" class="screen active">
     <div class="title-card">
-      <span class="logo-badge">MOTION FIGHTER 2 · v5.2.0 · 9종 캐릭터 · 45종 연계 필살기 · BGM</span>
+      <span class="logo-badge">MOTION FIGHTER 2 · v5.3.0 · 9종 캐릭터 · BGM 주크박스 · 45종 필살기</span>
       <h1 class="game-title">MOTION FIGHTER 2</h1>
       <p class="game-subtitle">
         오리지널 6종 + 아케이드 스프라이트 3종(엘레나·하루카·발키리아) 고유 액션과<br />
@@ -61,10 +61,10 @@
           <button id="btn-open-training" class="btn-secondary">🥊 혼자 연습장</button>
           <button id="btn-open-lobby" class="btn-multi">🌐 2~4인 멀티·관전</button>
         </div>
-        <div style="display:grid;grid-template-columns:1.2fr 1fr 0.7fr;gap:8px;">
+        <div style="display:grid;grid-template-columns:1.1fr 0.9fr 1fr;gap:8px;">
           <button id="btn-open-test" class="btn-secondary">🎯 모션 테스트</button>
           <button id="btn-open-guide" class="btn-secondary">📖 설명서</button>
-          <button id="btn-title-bgm" class="btn-ghost" style="border-radius:12px;font-size:0.78rem;">🎵 BGM ON</button>
+          <button id="btn-title-bgm" class="btn-ghost" style="border-radius:12px;font-size:0.78rem;">🎧 BGM 선곡</button>
         </div>
       </div>
 
@@ -78,7 +78,10 @@
   <!-- ==================== 2. CHARACTER & STAGE SELECT SCREEN ==================== -->
   <section id="select-screen" class="screen">
     <header class="top-nav-header">
-      <button id="btn-select-back" class="btn-ghost">🏠 메인</button>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button id="btn-select-back" class="btn-ghost">🏠 메인</button>
+        <button id="btn-select-bgm" class="btn-ghost" title="BGM 선택 및 미리듣기">🎧 BGM</button>
+      </div>
       <h2>🥋 캐릭터 & 스테이지 선택</h2>
       <div class="hud-mode-group" id="select-match-mode-group">
         <button class="hud-mode-btn active" data-match="1v1">1:1</button>
@@ -127,7 +130,7 @@
   <section id="test-screen" class="screen">
     <header class="top-nav-header">
       <button id="btn-test-back" class="btn-ghost">🏠 메인</button>
-      <h2>🎯 모션 인식 테스트 <span style="font-size:0.72rem;color:#70a1ff;font-weight:700;">v5.2.0</span></h2>
+      <h2>🎯 모션 인식 테스트 <span style="font-size:0.72rem;color:#70a1ff;font-weight:700;">v5.3.0</span></h2>
       <span id="test-progress-badge" style="font-size:0.78rem;font-weight:800;color:#2ed573;">0 / 7 완료</span>
     </header>
 
@@ -499,7 +502,7 @@
         <button id="btn-guide-back" class="btn-ghost">← 돌아가기</button>
         <button id="btn-guide-home" class="btn-ghost">🏠 메인</button>
       </div>
-      <h2>📖 MOTION FIGHTER 2 상세 설명서 <span style="font-size:0.72rem;color:#70a1ff;">v5.2.0</span></h2>
+      <h2>📖 MOTION FIGHTER 2 상세 설명서 <span style="font-size:0.72rem;color:#70a1ff;">v5.3.0</span></h2>
       <button id="btn-guide-go-training" class="btn-ghost" style="color:#ffd32a;">🥊 바로 연습</button>
     </header>
 
@@ -603,11 +606,11 @@
   <!-- ==================== PAUSE MODAL ==================== -->
   <div class="modal-backdrop" id="pause-modal">
     <div class="modal-card">
-      <h3>⏸ 일시정지 <span style="font-size:0.78rem;color:#70a1ff;">v5.2.0</span></h3>
-      <p>조작 모드·전신 프리셋·전투 BGM 테마를 변경할 수 있습니다.</p>
+      <h3>⏸ 일시정지 <span style="font-size:0.78rem;color:#70a1ff;">v5.3.0</span></h3>
+      <p>조작 모드·전신 프리셋·BGM 주크박스를 언제든 변경할 수 있습니다.</p>
       <button id="btn-resume" class="btn-primary">▶ 계속하기</button>
       <div style="display:grid;grid-template-columns:1.3fr 1fr;gap:8px;">
-        <button id="btn-pause-bgm-theme" class="btn-secondary">🎵 BGM 테마 변경</button>
+        <button id="btn-pause-bgm-theme" class="btn-secondary">🎧 BGM 선곡·듣기</button>
         <button id="btn-pause-bgm-toggle" class="btn-secondary">🎶 BGM: ON</button>
       </div>
       <button id="btn-pause-restart" class="btn-secondary">🔄 다시 대전</button>
@@ -659,6 +662,63 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=5.2.0"></script>
+  <!-- ==================== BGM JUKEBOX MODAL (11 BUILT-IN + LOCAL AUDIO UPLOAD) ==================== -->
+  <div class="modal-backdrop" id="bgm-jukebox-modal">
+    <div class="modal-card bgm-jukebox-card">
+      <div class="jukebox-head">
+        <h3>🎧 BGM 주크박스 · 선곡 & 미리듣기</h3>
+        <button id="btn-bgm-modal-close" class="btn-ghost" style="padding:5px 10px;">✕</button>
+      </div>
+
+      <div class="jukebox-now-box">
+        <span class="jukebox-eq-dot" id="bgm-eq-dot"></span>
+        <div class="jukebox-now-text">
+          <div class="jukebox-now-label">현재 재생 중</div>
+          <strong id="bgm-now-playing">대기 중</strong>
+        </div>
+      </div>
+
+      <div class="jukebox-controls-row">
+        <button id="btn-jukebox-toggle" class="btn-secondary">🔊 BGM ON</button>
+        <button id="btn-jukebox-auto" class="btn-secondary">🔄 자동 전환</button>
+        <button id="btn-jukebox-shuffle" class="btn-secondary">🔀 셔플</button>
+        <button id="btn-jukebox-climax" class="btn-secondary">⚡ 위기+7%</button>
+      </div>
+
+      <div class="jukebox-vol-row">
+        <span>🔊 볼륨</span>
+        <input type="range" id="bgm-volume-slider" min="5" max="100" value="40" />
+        <strong id="bgm-volume-val">40%</strong>
+      </div>
+
+      <div class="jukebox-upload-row">
+        <button id="btn-bgm-upload" class="btn-multi" style="width:100%;padding:9px 12px;font-size:0.8rem;">
+          📂 내 음악 파일 불러오기 (MP3 · WAV · OGG)
+        </button>
+        <input type="file" id="bgm-file-input" accept="audio/*" multiple style="display:none;" />
+      </div>
+
+      <div class="jukebox-scroll">
+        <div id="bgm-custom-section" class="jukebox-section hidden">
+          <div class="jukebox-sec-title">📂 내 음악 파일 (클릭 시 즉시 재생·고정)</div>
+          <div class="jukebox-track-grid" id="bgm-custom-list"></div>
+        </div>
+
+        <div class="jukebox-section">
+          <div class="jukebox-sec-title">⚔️ 전투 전용 주제곡 6종 (클릭 시 미리듣기 & 고정 적용)</div>
+          <div class="jukebox-track-grid" id="bgm-battle-list"></div>
+        </div>
+
+        <div class="jukebox-section">
+          <div class="jukebox-sec-title">🎬 상황별 전용 BGM 5종 (클릭 시 미리듣기 & 고정 적용)</div>
+          <div class="jukebox-track-grid" id="bgm-scene-list"></div>
+        </div>
+      </div>
+
+      <button id="btn-bgm-modal-done" class="btn-primary" style="padding:10px;">✔ 선택 완료 · 돌아가기</button>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js?v=5.3.0"></script>
 </body>
 </html>

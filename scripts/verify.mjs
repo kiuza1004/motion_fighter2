@@ -611,8 +611,21 @@ for (let i = 0; i < 8; i++) cycledModes.add(bgm.cycleBattleTheme().mode);
 assert.strictEqual(cycledModes.size, 8, "cycleBattleTheme must cycle across auto, shuffle, and all 6 battle themes");
 bgm.setClimax(true);
 assert.strictEqual(bgm.climaxMode, true);
+// Verify v5.3.0 Jukebox: pin track across scene/battle transitions + custom file + auto reset
+const grp = bgm.getAllTrackGroups();
+assert.strictEqual(grp.battle.length + grp.scene.length, 11, "Jukebox must expose all 11 built-in BGM tracks");
+bgm.selectTrack("boss_final", true);
+assert.strictEqual(bgm.pinnedTrackId, "boss_final");
+bgm.playScene("title");
+assert.strictEqual(bgm.currentTrack.id, "boss_final", "Pinned track must stay active across screen changes");
+const customTr = bgm.addCustomFile("my_battle_song.mp3", "blob:test");
+assert.strictEqual(bgm.customTracks.length, 1);
+bgm.removeCustomTrack(customTr.id);
+assert.strictEqual(bgm.customTracks.length, 0);
+bgm.setAutoMode();
+assert.strictEqual(bgm.pinnedTrackId, null);
 bgm.stop();
-console.log("   OK (6 diverse 4-section battle themes, 5 situation tracks, climax boost, theme cycler verified!)");
+console.log("   OK (6 diverse 4-section battle themes, 5 situation tracks, jukebox pin/custom/climax verified!)");
 
 console.log("10) Verifying v5.2.0 Slower HP Balance & 45 Character Combo Finishers (5 per character across 9 fighters)...");
 const allComboIds = new Set();

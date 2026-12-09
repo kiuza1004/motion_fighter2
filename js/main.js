@@ -6,18 +6,18 @@
  * - 2~4인 WebRTC P2P 멀티플레이 로비 및 30Hz 상태 동기화
  */
 
-import { CHARACTERS, getCharacterById } from "./config/characters.js?v=5.2.0";
-import { getCharacterCombos, ComboChainTracker, STEP_LABELS_KR } from "./config/combos.js?v=5.2.0";
-import { STAGES, getStageById } from "./config/stages.js?v=5.2.0";
-import { SoundEngine } from "./audio/soundEngine.js?v=5.2.0";
-import { BgmEngine } from "./audio/bgmEngine.js?v=5.2.0";
-import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=5.2.0";
-import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=5.2.0";
-import { BattleEngine } from "./engine/battleEngine.js?v=5.2.0";
-import { NetworkManager } from "./net/networkManager.js?v=5.2.0";
-import { getMotionIconSvg } from "./ui/motionIcons.js?v=5.2.0";
-import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=5.2.0";
-import { MatchRecorder } from "./media/matchRecorder.js?v=5.2.0";
+import { CHARACTERS, getCharacterById } from "./config/characters.js?v=5.3.0";
+import { getCharacterCombos, ComboChainTracker, STEP_LABELS_KR } from "./config/combos.js?v=5.3.0";
+import { STAGES, getStageById } from "./config/stages.js?v=5.3.0";
+import { SoundEngine } from "./audio/soundEngine.js?v=5.3.0";
+import { BgmEngine } from "./audio/bgmEngine.js?v=5.3.0";
+import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=5.3.0";
+import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=5.3.0";
+import { BattleEngine } from "./engine/battleEngine.js?v=5.3.0";
+import { NetworkManager } from "./net/networkManager.js?v=5.3.0";
+import { getMotionIconSvg } from "./ui/motionIcons.js?v=5.3.0";
+import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=5.3.0";
+import { MatchRecorder } from "./media/matchRecorder.js?v=5.3.0";
 
 const MODE_DESCRIPTIONS = {
   hybrid: "전면 카메라 모션 인식 + 하단 아케이드 버튼 동시 작동 (급박한 순간 비상 터치 지원)",
@@ -122,6 +122,7 @@ function updateBgmUI() {
   if (!app.bgm) return;
   const hudBtn = document.getElementById("btn-bgm-theme");
   const titleBtn = document.getElementById("btn-title-bgm");
+  const selectBtn = document.getElementById("btn-select-bgm");
   const pauseToggle = document.getElementById("btn-pause-bgm-toggle");
   const pauseTheme = document.getElementById("btn-pause-bgm-theme");
   if (hudBtn) {
@@ -129,13 +130,130 @@ function updateBgmUI() {
     hudBtn.classList.toggle("active-toggle", app.bgm.enabled);
   }
   if (titleBtn) {
-    titleBtn.textContent = app.bgm.enabled ? "🎵 BGM ON" : "🔇 BGM OFF";
+    titleBtn.textContent = app.bgm.enabled
+      ? `🎧 ${app.bgm.pinnedTrackId && app.bgm.currentTrack ? app.bgm.currentTrack.shortName : "BGM 선곡"}`
+      : "🔇 BGM OFF";
+  }
+  if (selectBtn) {
+    selectBtn.textContent = app.bgm.enabled ? "🎧 BGM" : "🔇 BGM";
   }
   if (pauseToggle) {
     pauseToggle.textContent = app.bgm.enabled ? "🎶 BGM: ON" : "🔇 BGM: OFF";
   }
   if (pauseTheme) {
-    pauseTheme.textContent = `🎵 ${app.bgm.currentTrack?.shortName || "테마 변경"}`;
+    pauseTheme.textContent = `🎧 ${app.bgm.currentTrack?.shortName || "BGM 선곡"}`;
+  }
+  renderBgmJukebox();
+}
+
+function renderBgmJukebox() {
+  const modal = document.getElementById("bgm-jukebox-modal");
+  if (!modal || !app.bgm) return;
+
+  const nowEl = document.getElementById("bgm-now-playing");
+  const dotEl = document.getElementById("bgm-eq-dot");
+  if (nowEl) nowEl.textContent = app.bgm.getCurrentTrackTitle();
+  if (dotEl) dotEl.classList.toggle("off", !app.bgm.enabled || app.bgm.muted);
+
+  const btnToggle = document.getElementById("btn-jukebox-toggle");
+  const btnAuto = document.getElementById("btn-jukebox-auto");
+  const btnShuffle = document.getElementById("btn-jukebox-shuffle");
+  const btnClimax = document.getElementById("btn-jukebox-climax");
+  if (btnToggle) {
+    btnToggle.textContent = app.bgm.enabled ? "🔊 BGM ON" : "🔇 BGM OFF";
+    btnToggle.classList.toggle("active-mode", app.bgm.enabled);
+  }
+  if (btnAuto) {
+    btnAuto.classList.toggle("active-mode", app.bgm.enabled && !app.bgm.pinnedTrackId && app.bgm.battleThemeMode === "auto");
+  }
+  if (btnShuffle) {
+    btnShuffle.classList.toggle("active-mode", app.bgm.enabled && !app.bgm.pinnedTrackId && app.bgm.battleThemeMode === "shuffle");
+  }
+  if (btnClimax) {
+    btnClimax.classList.toggle("active-mode", app.bgm.climaxMode);
+  }
+
+  const volSlider = document.getElementById("bgm-volume-slider");
+  const volVal = document.getElementById("bgm-volume-val");
+  const pct = Math.round((app.bgm.volume / 0.6) * 100);
+  if (volSlider && document.activeElement !== volSlider) volSlider.value = String(pct);
+  if (volVal) volVal.textContent = `${pct}%`;
+
+  const groups = app.bgm.getAllTrackGroups();
+  const activeId = app.bgm.enabled ? app.bgm.currentTrack?.id : null;
+
+  const buildCards = (container, tracks, isCustom = false) => {
+    if (!container) return;
+    container.innerHTML = "";
+    for (const tr of tracks) {
+      const isPlaying = activeId === tr.id;
+      const isPinned = app.bgm.pinnedTrackId === tr.id;
+      const card = document.createElement("div");
+      card.className = `jukebox-track-btn${isPlaying ? " playing" : ""}`;
+      card.dataset.trackId = tr.id;
+
+      const meta = tr.isCustom
+        ? "내 로컬 오디오 파일"
+        : `${tr.genre || "상황 전용"} · ${tr.bpm} BPM`;
+      const badge = isPlaying ? (isPinned ? "📌 재생중" : "▶ 재생중") : "미리듣기";
+
+      card.innerHTML = `
+        <div class="jukebox-track-info">
+          <div class="jukebox-track-name">${tr.name}</div>
+          <div class="jukebox-track-meta">${meta}</div>
+        </div>
+        <span class="jukebox-track-badge">${badge}</span>
+      `;
+      if (isCustom) {
+        const del = document.createElement("button");
+        del.className = "jukebox-del-btn";
+        del.textContent = "✕";
+        del.title = "목록에서 제거";
+        del.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          app.bgm.removeCustomTrack(tr.id);
+          updateBgmUI();
+        });
+        card.appendChild(del);
+      }
+      card.addEventListener("click", () => {
+        app.sound.unlock();
+        app.bgm.selectTrack(tr.id, true);
+        updateBgmUI();
+      });
+      container.appendChild(card);
+    }
+  };
+
+  const customSec = document.getElementById("bgm-custom-section");
+  if (customSec) customSec.classList.toggle("hidden", groups.custom.length === 0);
+  buildCards(document.getElementById("bgm-custom-list"), groups.custom, true);
+  buildCards(document.getElementById("bgm-battle-list"), groups.battle, false);
+  buildCards(document.getElementById("bgm-scene-list"), groups.scene, false);
+}
+
+function openBgmJukebox() {
+  app.sound.unlock();
+  if (app.bgm && app.bgm.enabled && !app.bgm.currentTrack) {
+    app.bgm.playScene(app.currentScreen === "select" ? "select" : "title");
+  }
+  app._jukeboxPausedBattle = false;
+  if (app.currentScreen === "game" && app.battle && app.battle.phase !== "over" && !app.battle.paused) {
+    app.battle.paused = true;
+    app._jukeboxPausedBattle = true;
+  }
+  renderBgmJukebox();
+  document.getElementById("bgm-jukebox-modal").classList.add("show");
+}
+
+function closeBgmJukebox() {
+  document.getElementById("bgm-jukebox-modal").classList.remove("show");
+  if (app._jukeboxPausedBattle && app.battle && app.currentScreen === "game") {
+    app.battle.paused = false;
+  }
+  app._jukeboxPausedBattle = false;
+  if (app.currentScreen === "game" && app.battle && app.bgm?.enabled && app.bgm.currentTrack) {
+    app.battle.addFloatingText(app.battle.arenaW / 2, 130, `🎵 ${app.bgm.getCurrentTrackTitle()}`, "#00d2d3", 22);
   }
 }
 
@@ -1117,10 +1235,56 @@ document.getElementById("btn-open-guide").addEventListener("click", () => {
   app.prevScreenBeforeGuide = "title";
   switchScreen("guide");
 });
-document.getElementById("btn-title-bgm").addEventListener("click", () => {
+document.getElementById("btn-title-bgm").addEventListener("click", openBgmJukebox);
+document.getElementById("btn-select-bgm").addEventListener("click", openBgmJukebox);
+
+// BGM Jukebox Modal Controls
+document.getElementById("btn-bgm-modal-close").addEventListener("click", closeBgmJukebox);
+document.getElementById("btn-bgm-modal-done").addEventListener("click", closeBgmJukebox);
+document.getElementById("bgm-jukebox-modal").addEventListener("click", (e) => {
+  if (e.target.id === "bgm-jukebox-modal") closeBgmJukebox();
+});
+document.getElementById("btn-jukebox-toggle").addEventListener("click", () => {
   app.sound.unlock();
   app.bgm.toggleEnabled();
-  if (app.bgm.enabled && !app.bgm.currentTrack) app.bgm.playScene("title");
+  if (app.bgm.enabled && !app.bgm.currentTrack) app.bgm.playScene(app.currentScreen === "select" ? "select" : "title");
+  updateBgmUI();
+});
+document.getElementById("btn-jukebox-auto").addEventListener("click", () => {
+  app.sound.unlock();
+  app.bgm.setAutoMode();
+  updateBgmUI();
+});
+document.getElementById("btn-jukebox-shuffle").addEventListener("click", () => {
+  app.sound.unlock();
+  app.bgm.setShuffleMode();
+  updateBgmUI();
+});
+document.getElementById("btn-jukebox-climax").addEventListener("click", () => {
+  app.sound.unlock();
+  app.bgm.setClimax(!app.bgm.climaxMode);
+  updateBgmUI();
+});
+document.getElementById("bgm-volume-slider").addEventListener("input", (e) => {
+  const pct = Number(e.target.value) || 40;
+  app.bgm.setVolume((pct / 100) * 0.6);
+  document.getElementById("bgm-volume-val").textContent = `${pct}%`;
+});
+document.getElementById("btn-bgm-upload").addEventListener("click", () => {
+  document.getElementById("bgm-file-input").click();
+});
+document.getElementById("bgm-file-input").addEventListener("change", (e) => {
+  const files = Array.from(e.target.files || []);
+  if (files.length === 0) return;
+  app.sound.unlock();
+  let firstAdded = null;
+  for (const file of files) {
+    const url = URL.createObjectURL(file);
+    const tr = app.bgm.addCustomFile(file.name, url);
+    if (!firstAdded) firstAdded = tr;
+  }
+  if (firstAdded) app.bgm.selectTrack(firstAdded.id, true);
+  e.target.value = "";
   updateBgmUI();
 });
 
@@ -1416,17 +1580,8 @@ document.getElementById("btn-perf-toggle").addEventListener("click", (e) => {
 document.getElementById("btn-stand-hud").addEventListener("click", () => {
   setStandHud(!app.standHud);
 });
-function handleCycleBattleBgm() {
-  app.sound.unlock();
-  if (!app.bgm.enabled) app.bgm.setEnabled(true);
-  const info = app.bgm.cycleBattleTheme();
-  updateBgmUI();
-  if (app.currentScreen === "game" && app.battle) {
-    app.battle.addFloatingText(app.battle.arenaW / 2, 130, `🎵 ${info.trackName}`, "#00d2d3", 24);
-  }
-}
-document.getElementById("btn-bgm-theme").addEventListener("click", handleCycleBattleBgm);
-document.getElementById("btn-pause-bgm-theme").addEventListener("click", handleCycleBattleBgm);
+document.getElementById("btn-bgm-theme").addEventListener("click", openBgmJukebox);
+document.getElementById("btn-pause-bgm-theme").addEventListener("click", openBgmJukebox);
 document.getElementById("btn-pause-bgm-toggle").addEventListener("click", () => {
   app.sound.unlock();
   app.bgm.toggleEnabled();
@@ -1656,6 +1811,7 @@ function mainLoop(nowMs) {
 
 // Guard against TDZ: initialize BattleEngine & BgmEngine after all helpers are declared
 app.bgm = new BgmEngine(app.sound);
+app.bgm.setOnChange(() => updateBgmUI());
 app.battle = new BattleEngine(
   document.getElementById("game-canvas"),
   app.sound,

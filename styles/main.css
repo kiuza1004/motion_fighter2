@@ -1723,3 +1723,184 @@ button {
   line-height: 1.6;
   color: #dff9fb;
 }
+
+/* ==================== BGM JUKEBOX MODAL (v5.3.0) ==================== */
+.modal-card.bgm-jukebox-card {
+  width: min(580px, 95vw);
+  max-width: 580px;
+  max-height: 90dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  text-align: left;
+  box-sizing: border-box;
+}
+.bgm-jukebox-card .hidden {
+  display: none !important;
+}
+.jukebox-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.jukebox-head h3 {
+  margin: 0;
+  font-size: 1.02rem;
+  color: var(--accent-gold);
+}
+.jukebox-now-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(30, 144, 255, 0.18), rgba(165, 94, 234, 0.16));
+  border: 1px solid rgba(112, 161, 255, 0.45);
+}
+.jukebox-eq-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #2ed573;
+  flex-shrink: 0;
+  box-shadow: 0 0 10px rgba(46, 213, 115, 0.85);
+}
+.jukebox-eq-dot.off {
+  background: #636e72;
+  box-shadow: none;
+}
+.jukebox-now-text {
+  min-width: 0;
+  flex: 1;
+}
+.jukebox-now-label {
+  font-size: 0.66rem;
+  color: #a4b0be;
+  font-weight: 700;
+}
+.jukebox-now-text strong {
+  display: block;
+  font-size: 0.84rem;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.jukebox-controls-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.jukebox-controls-row button {
+  padding: 7px 4px;
+  font-size: 0.72rem;
+  border-radius: 9px;
+}
+.jukebox-controls-row button.active-mode {
+  background: rgba(46, 213, 115, 0.24);
+  border-color: #2ed573;
+  color: #7bed9f;
+}
+.jukebox-vol-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.76rem;
+  color: #ced6e0;
+  padding: 4px 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 10px;
+}
+.jukebox-vol-row input[type="range"] {
+  flex: 1;
+  accent-color: #2ed573;
+}
+.jukebox-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-right: 4px;
+}
+.jukebox-sec-title {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #70a1ff;
+  margin-bottom: 6px;
+}
+.jukebox-track-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+@media (max-width: 500px) {
+  .jukebox-track-grid { grid-template-columns: minmax(0, 1fr); }
+  .jukebox-controls-row { grid-template-columns: repeat(2, 1fr); }
+}
+.jukebox-track-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e6ecff;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.jukebox-track-btn:hover {
+  background: rgba(112, 161, 255, 0.16);
+  border-color: rgba(112, 161, 255, 0.55);
+}
+.jukebox-track-btn.playing {
+  background: rgba(46, 213, 115, 0.18);
+  border-color: #2ed573;
+  color: #ffffff;
+}
+.jukebox-track-info {
+  min-width: 0;
+  flex: 1;
+}
+.jukebox-track-name {
+  font-size: 0.78rem;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.jukebox-track-meta {
+  font-size: 0.66rem;
+  color: #9aa4c2;
+  margin-top: 2px;
+}
+.jukebox-track-badge {
+  font-size: 0.64rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #a4b0be;
+  flex-shrink: 0;
+}
+.jukebox-track-btn.playing .jukebox-track-badge {
+  background: #2ed573;
+  color: #09121e;
+}
+.jukebox-del-btn {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 71, 87, 0.2);
+  border: 1px solid rgba(255, 71, 87, 0.5);
+  color: #ff6b81;
+  font-size: 0.68rem;
+  font-weight: 800;
+  cursor: pointer;
+}

@@ -6,7 +6,7 @@
  * - 선딜·임팩트·회수 타격감 곡선 + 모션 스미어 잔상 + 2x HiDPI 오프스크린 스프라이트 캐싱(60fps)
  */
 
-import { getCharacterById } from "../config/characters.js?v=5.2.0";
+import { getCharacterById } from "../config/characters.js?v=5.3.0";
 
 const _shadeCache = new Map();
 const _spriteCache = new Map();
