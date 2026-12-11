@@ -1,6 +1,6 @@
 {
   "name": "motion-fighter-2",
-  "version": "6.1.0",
+  "version": "6.2.0",
   "description": "Motion Fighter 2 — 9 Arcade Fighters, 45 Combos, Hand/Upper/Full-Body Pose Capture, TV Link & Smartphone IMU Controller, 2-4P WebRTC Multiplayer",
   "type": "module",
   "scripts": {

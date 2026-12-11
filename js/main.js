@@ -18,8 +18,8 @@ import { NetworkManager } from "./net/networkManager.js?v=6.0.0";
 import { TvLinkManager } from "./net/tvLinkManager.js?v=6.1.0";
 import { ImuController } from "./input/imuController.js?v=6.1.0";
 import { renderQrToCanvas } from "./ui/qrRenderer.js?v=6.1.0";
-import { getMotionIconSvg } from "./ui/motionIcons.js?v=6.0.0";
-import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=6.0.0";
+import { getMotionIconSvg } from "./ui/motionIcons.js?v=6.2.0";
+import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=6.2.0";
 import { MatchRecorder } from "./media/matchRecorder.js?v=6.0.0";
 
 const MODE_DESCRIPTIONS = {
@@ -55,6 +55,15 @@ const PRESET_CHECKLIST_GUIDES = {
     super: "전신 대자(★ 스타 포즈: 양팔 만세 + 양다리 벌리기)!",
     dodge: () => "발을 옮기는 진짜 좌/우 사이드 스텝",
     jump: "두 발 제자리 점프 전용! (수직 점프)"
+  },
+  phone: {
+    jab: "가벼운 손목 스냅 (앞·옆으로 짧게 톡!)",
+    kick: "파워 스윙 (손목·팔을 크게 휘익! · 반동 자동 차단)",
+    hadoken: "상단 좌측 🌀 버튼 탭 (또는 누른 채 스냅)",
+    guard: "하단 🛡 대형 패드 꾹 누르기 (누르는 중 센서 잠금)",
+    super: "SUPER 100% 황금 발광 시 상단 우측 🔥 버튼 탭!",
+    dodge: (th) => `스마트폰 좌/우 기울기 (±${th}° · 중앙 복귀)`,
+    jump: "스마트폰을 수직 위로 휙 들어올리기!"
   }
 };
 
@@ -83,6 +92,7 @@ const app = {
   tvLink: new TvLinkManager(),
   imu: new ImuController(),
   padTestMode: false,
+  testPhoneMode: false,
   padCharId: "elena",
   padGuardActive: false,
   wakeLock: null,
@@ -486,12 +496,66 @@ function renderTestComboPanel() {
 /* =========================================================================
  * 2. VISION ENGINE & PRESET / STAND HUD MANAGEMENT
  * ========================================================================= */
+function getActiveTestMode() {
+  return app.testPhoneMode ? "phone" : app.capturePreset;
+}
+
+function applyTestModeUI() {
+  const mode = getActiveTestMode();
+  const isPhone = mode === "phone";
+
+  // Sync Test Screen 4 tabs cleanly without affecting Title / Game HUD camera presets
+  document.querySelectorAll("#test-preset-tabs [data-preset]").forEach(btn => {
+    btn.classList.toggle("active", !isPhone && btn.dataset.preset === app.capturePreset);
+  });
+  document.getElementById("btn-test-tab-phone").classList.toggle("active", isPhone);
+  document.getElementById("test-cam-box").classList.toggle("phone-mode", isPhone);
+  document.getElementById("test-phone-box").classList.toggle("hidden", !isPhone);
+
+  const guide = PRESET_CHECKLIST_GUIDES[mode] || PRESET_CHECKLIST_GUIDES.hand;
+  for (const key of ["jab", "kick", "hadoken", "guard", "super", "dodge", "jump"]) {
+    const iconEl = document.getElementById(`chk-icon-${key}`);
+    if (iconEl) iconEl.innerHTML = getMotionIconSvg(mode, key);
+  }
+  const tiltRef = isPhone ? app.imu.getThresholds().tiltDeg : app.vision.tiltThreshold;
+  document.getElementById("chk-sub-jab").textContent = guide.jab;
+  document.getElementById("chk-sub-kick").textContent = guide.kick;
+  document.getElementById("chk-sub-hadoken").textContent = guide.hadoken;
+  document.getElementById("chk-sub-guard").textContent = guide.guard;
+  document.getElementById("chk-sub-super").textContent = guide.super;
+  document.getElementById("chk-sub-dodge").textContent = guide.dodge(tiltRef);
+  document.getElementById("chk-sub-jump").textContent = guide.jump;
+  document.getElementById("sensitivity-label").textContent =
+    isPhone ? "폰 스냅·기울기 민감도"
+      : mode === "hand" ? "고개 기울기 민감도"
+      : mode === "full" ? "전신 회피·점프 민감도"
+      : "상반신 회피·점프 민감도";
+
+  if (isPhone) {
+    const statusEl = document.getElementById("test-phone-status");
+    const sensorBtn = document.getElementById("btn-test-phone-sensor");
+    if (app.tvLink.isHostActive()) {
+      statusEl.textContent = `📺 TV 연결 활성 [${app.tvLink.roomCode}] — 연결된 폰(${app.tvLink.getConnectedCount()}대)을 움직여 TV 더미로 바로 연습하세요!`;
+    } else if (app.imu.active) {
+      statusEl.textContent = "📡 센서 작동 중! 손목 스냅·강스윙·위로 들기·좌/우 기울기를 해보세요!";
+    } else if (app.imu.needsExplicitPermission()) {
+      statusEl.textContent = "위 '📡 센서 켜기' 버튼을 한 번 눌러 스마트폰 움직임 센서를 켜세요!";
+    } else {
+      statusEl.textContent = "📱 스마트폰을 직접 움직이거나 TV 연결 폰 / 키보드(J·K·L·Space·U·A/D·W)로 연습하세요!";
+    }
+    sensorBtn.textContent = app.imu.active ? "📡 센서 ON" : "📡 센서 켜기";
+    sensorBtn.classList.toggle("active-toggle", app.imu.active);
+  }
+
+  selectDemoAction(app.watchingAction);
+}
+
 async function setCapturePreset(preset) {
   const safePreset = CAPTURE_PRESETS[preset] ? preset : "upper";
   app.capturePreset = safePreset;
 
-  // Sync all preset tab UIs (Title, Test, Game HUD)
-  document.querySelectorAll("[data-preset]").forEach(btn => {
+  // Sync Title and Game HUD camera preset buttons
+  document.querySelectorAll("#title-preset-tabs [data-preset], #hud-preset-group [data-preset]").forEach(btn => {
     btn.classList.toggle("active", btn.dataset.preset === safePreset);
   });
 
@@ -501,31 +565,14 @@ async function setCapturePreset(preset) {
   setStandHud(info.standHud);
   document.getElementById("btn-hud-calibrate").style.display = safePreset === "hand" ? "none" : "inline-block";
 
-  const guide = PRESET_CHECKLIST_GUIDES[safePreset];
-  for (const key of ["jab", "kick", "hadoken", "guard", "super", "dodge", "jump"]) {
-    const iconEl = document.getElementById(`chk-icon-${key}`);
-    if (iconEl) iconEl.innerHTML = getMotionIconSvg(safePreset, key);
-  }
-  document.getElementById("chk-sub-jab").textContent = guide.jab;
-  document.getElementById("chk-sub-kick").textContent = guide.kick;
-  document.getElementById("chk-sub-hadoken").textContent = guide.hadoken;
-  document.getElementById("chk-sub-guard").textContent = guide.guard;
-  document.getElementById("chk-sub-super").textContent = guide.super;
-  document.getElementById("chk-sub-dodge").textContent = guide.dodge(app.vision.tiltThreshold);
-  document.getElementById("chk-sub-jump").textContent = guide.jump;
-  document.getElementById("sensitivity-label").textContent =
-    safePreset === "hand" ? "고개 기울기 민감도"
-      : safePreset === "full" ? "전신 회피·점프 민감도"
-      : "상반신 회피·점프 민감도";
-
-  selectDemoAction(app.watchingAction);
+  applyTestModeUI();
   updateFitnessHud();
   await app.vision.setPreset(safePreset);
 }
 
 function selectDemoAction(actionKey, keepAuto = app.demoPlayer.autoCycle) {
   app.watchingAction = actionKey || "jab";
-  app.demoPlayer.setTarget(app.capturePreset, app.watchingAction, keepAuto);
+  app.demoPlayer.setTarget(getActiveTestMode(), app.watchingAction, keepAuto);
   document.querySelectorAll(".check-card").forEach(card => {
     card.classList.toggle("watching", card.dataset.check === app.watchingAction);
   });
@@ -1049,7 +1096,7 @@ async function switchScreen(target) {
     await app.recorder.stop();
     updateRecordButtonUI();
   }
-  if (app.currentScreen === "pad" && target !== "pad") {
+  if ((app.currentScreen === "pad" && target !== "pad") || (app.currentScreen === "test" && target !== "test" && target !== "pad")) {
     app.imu.stop();
     app.padGuardActive = false;
   }
@@ -1079,14 +1126,23 @@ async function switchScreen(target) {
     app.dummy.setCharacter(app.selectedCharId);
     updateActionButtonLabels();
     updateTiltMeterZones();
+    applyTestModeUI();
     if (app.bgm) {
       app.bgm.playScene("select");
       updateBgmUI();
     }
-    await app.vision.startCamera(
-      document.getElementById("test-video"),
-      document.getElementById("test-overlay-canvas")
-    );
+    if (app.testPhoneMode) {
+      app.vision.stopCameraCompletely();
+      if (app.imu.isSupported() && !app.imu.needsExplicitPermission() && !app.imu.active) {
+        app.imu.start();
+        applyTestModeUI();
+      }
+    } else {
+      await app.vision.startCamera(
+        document.getElementById("test-video"),
+        document.getElementById("test-overlay-canvas")
+      );
+    }
   } else if (target === "game") {
     if (app.battle.netRole !== "spectator" && !app.lastMatchConfig?.isTvMode) {
       setControlMode(app.controlMode);
@@ -1235,10 +1291,31 @@ async function showResultModal(res) {
 
 // Preset buttons across Title / Test / Game HUD
 document.querySelectorAll("[data-preset]").forEach(btn => {
-  btn.addEventListener("click", () => {
+  btn.addEventListener("click", async () => {
     app.sound.unlock();
-    setCapturePreset(btn.dataset.preset);
+    const wasPhoneTest = app.testPhoneMode;
+    if (btn.closest("#test-preset-tabs")) {
+      app.testPhoneMode = false;
+      app.imu.stop();
+    }
+    await setCapturePreset(btn.dataset.preset);
+    if (app.currentScreen === "test" && wasPhoneTest && !app.testPhoneMode) {
+      await app.vision.startCamera(
+        document.getElementById("test-video"),
+        document.getElementById("test-overlay-canvas")
+      );
+    }
   });
+});
+
+document.getElementById("btn-test-tab-phone").addEventListener("click", async () => {
+  app.sound.unlock();
+  app.testPhoneMode = true;
+  app.vision.stopCameraCompletely();
+  if (app.imu.isSupported() && !app.imu.active) {
+    await app.imu.requestPermissionAndStart();
+  }
+  applyTestModeUI();
 });
 
 // Control Mode buttons across Title / Game HUD
@@ -1407,16 +1484,31 @@ document.querySelectorAll(".check-card").forEach(card => {
 });
 document.getElementById("btn-calibrate-center").addEventListener("click", () => {
   app.sound.unlock();
-  app.vision.calibratePoseCenter();
-  app.sound.play("checkOk");
   const toast = document.getElementById("test-toast");
-  toast.textContent = "중앙 자세 영점 설정 완료!";
+  if (app.testPhoneMode) {
+    app.imu.calibrate();
+    app.imu.vibrate("tap");
+    toast.textContent = "📱 폰 기울기 영점 설정 완료!";
+  } else {
+    app.vision.calibratePoseCenter();
+    toast.textContent = "중앙 자세 영점 설정 완료!";
+  }
+  app.sound.play("checkOk");
   toast.classList.add("show");
   clearTimeout(app.toastTimer);
   app.toastTimer = setTimeout(() => toast.classList.remove("show"), 1100);
 });
 document.getElementById("btn-test-start-fight").addEventListener("click", () => {
   app.sound.unlock();
+  if (app.testPhoneMode) {
+    if (app.tvLink.isHostActive()) {
+      launchTvBattle(false);
+    } else {
+      switchScreen("tv");
+      setTvTab("controller");
+    }
+    return;
+  }
   if (app.controlMode === "button") setControlMode("hybrid");
   launchBattle(buildOfflineMatchConfig());
 });
@@ -1424,9 +1516,18 @@ document.getElementById("btn-test-start-fight").addEventListener("click", () => 
 const slider = document.getElementById("tilt-sensitivity-slider");
 slider.addEventListener("input", () => {
   const val = Number(slider.value);
-  app.vision.setTiltThreshold(val);
-  document.getElementById("tilt-sensitivity-val").textContent = `±${val}°`;
-  updateTiltMeterZones();
+  if (app.testPhoneMode) {
+    // Map slider 10(sensitive)~25(less sensitive) to IMU multiplier 1.35~0.70
+    const mult = Number((1.35 - ((val - 10) / 15) * 0.65).toFixed(2));
+    app.imu.setSensitivity(mult);
+    const tiltDeg = app.imu.getThresholds().tiltDeg;
+    document.getElementById("tilt-sensitivity-val").textContent = `${Math.round(mult * 100)}%`;
+    document.getElementById("chk-sub-dodge").textContent = PRESET_CHECKLIST_GUIDES.phone.dodge(tiltDeg);
+  } else {
+    app.vision.setTiltThreshold(val);
+    document.getElementById("tilt-sensitivity-val").textContent = `±${val}°`;
+    updateTiltMeterZones();
+  }
 });
 
 // Lobby Bindings
@@ -1805,7 +1906,9 @@ function mainLoop(nowMs) {
       renderCharacterPortrait(item.canvas, item.charId, timeSec);
     }
   } else if (app.currentScreen === "test") {
-    app.vision.tick(nowMs);
+    if (!app.testPhoneMode) {
+      app.vision.tick(nowMs);
+    }
     app.demoPlayer.updateAndRender(dt);
     app.dummy.updateAndRender(dt, timeSec);
   } else if (app.currentScreen === "game") {
@@ -2183,6 +2286,8 @@ app.tvLink.onControllersUpdate = (view) => {
 app.tvLink.onControllerInput = (slotIndex, action, source) => {
   if (app.currentScreen === "game") {
     app.battle.handleFighterAction(slotIndex, action);
+  } else if (app.currentScreen === "test") {
+    handleTestRecognized(action);
   } else if (app.currentScreen === "tv") {
     // Give instant live visual confirmation on TV pairing card when user tests swinging their phone!
     const card = document.querySelector(`.slot-card[data-tv-slot="${slotIndex}"] .tv-slot-ping`);
@@ -2194,6 +2299,9 @@ app.tvLink.onControllerInput = (slotIndex, action, source) => {
 };
 
 app.tvLink.onControllerGuard = (slotIndex, active) => {
+  if (app.currentScreen === "test" && active) {
+    handleTestRecognized("guard");
+  }
   if (slotIndex === app.battle.localSlot) {
     app.battle.guardHoldRemote = !!active;
   } else {
@@ -2270,25 +2378,86 @@ app.tvLink.onHaptic = (pattern) => {
 
 // IMU Controller callbacks
 app.imu.onAction = (action) => {
-  if (app.currentScreen !== "pad") return;
-  dispatchPadAction(action, "imu");
+  if (app.currentScreen === "pad") {
+    dispatchPadAction(action, "imu");
+  } else if (app.currentScreen === "test" && app.testPhoneMode) {
+    handleTestRecognized(action);
+  }
 };
 
 app.imu.onTelemetry = (info) => {
-  if (app.currentScreen !== "pad") return;
   const accPct = Math.min(100, Math.round((info.mag / Math.max(1, info.kickAcc * 1.15)) * 100));
-  document.getElementById("pad-acc-fill").style.width = `${accPct}%`;
   const maxTilt = Math.max(25, info.tiltDeg * 1.5);
   const clamped = Math.max(-maxTilt, Math.min(maxTilt, info.relRoll));
   const dotPct = 50 + (clamped / maxTilt) * 46;
-  document.getElementById("pad-tilt-dot").style.left = `${dotPct}%`;
+
+  if (app.currentScreen === "pad") {
+    document.getElementById("pad-acc-fill").style.width = `${accPct}%`;
+    document.getElementById("pad-tilt-dot").style.left = `${dotPct}%`;
+  } else if (app.currentScreen === "test" && app.testPhoneMode) {
+    document.getElementById("test-phone-acc-fill").style.width = `${accPct}%`;
+    document.getElementById("test-phone-tilt-dot").style.left = `${dotPct}%`;
+  }
 };
 
 app.imu.onStatusChange = (msg) => {
   if (app.currentScreen === "pad") {
     document.getElementById("pad-motion-readout").textContent = msg;
+  } else if (app.currentScreen === "test" && app.testPhoneMode) {
+    document.getElementById("test-phone-status").textContent = msg;
   }
 };
+
+// Direct shortcuts from TV Hub -> Phone Motion Test & Animated Demo
+const openPhoneMotionTutorial = () => {
+  app.sound.unlock();
+  app.testPhoneMode = true;
+  switchScreen("test");
+};
+document.getElementById("btn-tv-open-phone-demo").addEventListener("click", openPhoneMotionTutorial);
+document.getElementById("btn-tv-open-phone-demo-ctrl").addEventListener("click", openPhoneMotionTutorial);
+
+// Test Screen Phone Practice Box Controls
+document.getElementById("btn-test-phone-sensor").addEventListener("click", async () => {
+  app.sound.unlock();
+  const res = await app.imu.requestPermissionAndStart();
+  if (res.ok) applyTestModeUI();
+});
+document.getElementById("btn-test-phone-hadoken").addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  app.sound.unlock();
+  app.imu.setSpecialModifier(true);
+  app.imu.vibrate("tap");
+  handleTestRecognized("hadoken");
+});
+const endTestPhoneSp = () => app.imu.setSpecialModifier(false);
+document.getElementById("btn-test-phone-hadoken").addEventListener("pointerup", endTestPhoneSp);
+document.getElementById("btn-test-phone-hadoken").addEventListener("pointercancel", endTestPhoneSp);
+document.getElementById("btn-test-phone-hadoken").addEventListener("pointerleave", endTestPhoneSp);
+
+document.getElementById("btn-test-phone-super").addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  app.sound.unlock();
+  app.imu.vibrate("heavy");
+  handleTestRecognized("super");
+});
+
+const startTestPhoneGuard = (e) => {
+  e.preventDefault();
+  app.sound.unlock();
+  app.imu.setGuardLock(true);
+  app.imu.vibrate("guard");
+  document.getElementById("btn-test-phone-guard").classList.add("pressed");
+  handleTestRecognized("guard");
+};
+const endTestPhoneGuard = () => {
+  app.imu.setGuardLock(false);
+  document.getElementById("btn-test-phone-guard").classList.remove("pressed");
+};
+document.getElementById("btn-test-phone-guard").addEventListener("pointerdown", startTestPhoneGuard);
+document.getElementById("btn-test-phone-guard").addEventListener("pointerup", endTestPhoneGuard);
+document.getElementById("btn-test-phone-guard").addEventListener("pointercancel", endTestPhoneGuard);
+document.getElementById("btn-test-phone-guard").addEventListener("pointerleave", endTestPhoneGuard);
 
 // TV Hub & Fullscreen UI Bindings
 document.getElementById("btn-tv-back").addEventListener("click", () => switchScreen("title"));

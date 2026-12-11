@@ -222,6 +222,14 @@ button {
 .mode-tabs.mode-tabs-2 {
   grid-template-columns: repeat(2, 1fr);
 }
+.mode-tabs.mode-tabs-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+@media (max-width: 560px) {
+  .mode-tabs.mode-tabs-4 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
 
 /* ==================== v4.3.0+: FULL-BODY 2.0m FITNESS HUD & RESULT REPORT ==================== */
 .fitness-hud {
@@ -2376,4 +2384,70 @@ button {
   border-color: #ffffff;
   box-shadow: 0 0 24px rgba(0, 210, 211, 0.65);
 }
+
+/* ==================== TEST SCREEN: SMARTPHONE IMU PRACTICE PANEL (v6.2.0) ==================== */
+.test-cam-box.phone-mode #test-video,
+.test-cam-box.phone-mode #test-overlay-canvas,
+.test-cam-box.phone-mode #test-cam-live,
+.test-cam-box.phone-mode #test-tilt-bar {
+  display: none !important;
+}
+.test-phone-box {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px;
+  background: radial-gradient(circle at 50% 0%, rgba(0, 184, 148, 0.22), rgba(11, 15, 30, 0.98) 72%);
+}
+.test-phone-box.hidden { display: none !important; }
+.test-phone-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 900;
+  color: #7bed9f;
+}
+.test-phone-head button {
+  padding: 4px 8px;
+  font-size: 0.7rem;
+}
+.test-phone-status {
+  font-size: 0.72rem;
+  line-height: 1.38;
+  color: #dff9fb;
+  background: rgba(0, 0, 0, 0.32);
+  border: 1px solid rgba(112, 161, 255, 0.28);
+  border-radius: 8px;
+  padding: 6px 8px;
+  text-align: center;
+}
+.test-phone-meters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.test-phone-thumb-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+.test-thumb-btn {
+  padding: 9px 4px;
+  border-radius: 9px;
+  font-size: 0.74rem;
+  font-weight: 900;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  touch-action: manipulation;
+  transition: transform 0.08s ease;
+}
+.test-thumb-btn:active, .test-thumb-btn.pressed { transform: scale(0.94); filter: brightness(1.18); }
+.test-thumb-sp { background: linear-gradient(135deg, #0097e6, #00d2d3); }
+.test-thumb-sup { background: linear-gradient(135deg, #ff6b2b, #ffd32a); color: #161822; }
+.test-thumb-grd { background: linear-gradient(135deg, #2c3e8c, #1e90ff); }
 

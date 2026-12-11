@@ -34,6 +34,15 @@ const DEMO_META = {
     super:   { title: "필살기 — ★ 전신 스타 포즈!",           tip: "양팔 만세 + 양다리 넓게 벌려 전신 대자(★) 포즈!",       color: "#ffd32a" },
     dodge:   { title: "좌/우 회피 — 진짜 사이드 스텝",        tip: "초록 기준선에서 발을 옮겨 좌/우로 크게 이동하세요",      color: "#a29bfe" },
     jump:    { title: "점프 — 두 발 제자리 점프!",            tip: "두 발이 바닥에서 뜨도록 제자리에서 점프하세요!",         color: "#18dcff" }
+  },
+  phone: {
+    jab:     { title: "약공격 — 가벼운 손목 스냅 (톡!)",      tip: "폰을 쥔 채 앞·옆으로 짧고 가볍게 톡! 스냅하세요",        color: "#2ed573" },
+    kick:    { title: "강공격 — 파워 스윙 (휘익!)",          tip: "손목과 팔을 크게 휘둘러 강타하세요 (반동 자동 차단)",    color: "#ffa502" },
+    hadoken: { title: "특수기 — 상단 🌀 버튼 탭 / 누른 채 스냅", tip: "화면 왼쪽 상단 🌀 버튼을 탭하거나 누른 채 스냅하세요", color: "#00d2d3" },
+    guard:   { title: "가드 — 하단 🛡 대형 패드 꾹 누르기",   tip: "TV를 보며 엄지로 하단을 꾹 누르세요 (움직임 잠금!)",     color: "#70a1ff" },
+    super:   { title: "필살기 — 게이지 100% 🔥 버튼 탭!",     tip: "SUPER 100% 황금 발광 시 오른쪽 상단 🔥 버튼을 탭!",      color: "#ffd32a" },
+    dodge:   { title: "좌/우 회피 — 폰 좌·우 기울기 (±24°)",  tip: "스마트폰을 왼쪽·오른쪽으로 기울였다가 중앙 복귀!",       color: "#a29bfe" },
+    jump:    { title: "점프 — 스마트폰 위로 휙 들기!",        tip: "폰을 쥔 손을 수직 위쪽으로 가볍게 휙 들어올리세요!",     color: "#18dcff" }
   }
 };
 
@@ -160,6 +169,8 @@ export class MotionDemoPlayer {
 
     if (this.preset === "hand") {
       this._drawHandDemo(ctx, w, h, k, phase, meta.color);
+    } else if (this.preset === "phone") {
+      this._drawPhoneDemo(ctx, w, h, k, phase, meta.color);
     } else if (this.preset === "upper") {
       this._drawBodyDemo(ctx, w, h, k, phase, meta.color, false);
     } else {
@@ -496,6 +507,221 @@ export class MotionDemoPlayer {
     ctx.lineWidth = 2.2;
     ctx.setLineDash([4, 3]);
     ctx.beginPath(); ctx.arc(x, y, 13 + (1 - k) * 5, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+
+  /* ==================== 4. SMARTPHONE IMU CONTROLLER DEMO (60fps) ==================== */
+  _drawPhoneDemo(ctx, w, h, k, phase, accent) {
+    ctx.save();
+    const cx = w * 0.5;
+    const cy = h * 0.46;
+
+    // Motion kinematics per phone action
+    let px = cx, py = cy, rot = 0, scale = 1;
+    let highlightZone = null; // "hadoken" | "super" | "guard"
+    let callout = "";
+
+    if (this.action === "jab") {
+      // Crisp short wrist snap to right + slight forward zoom
+      px = cx + lerp(-12, 34, k);
+      py = cy + lerp(4, -6, k);
+      rot = lerp(-0.10, 0.24, k);
+      scale = 1 + k * 0.14;
+      callout = k > 0.55 ? "톡! 가벼운 스냅" : "손목 준비";
+    } else if (this.action === "kick") {
+      // Wide strong power swing across arc
+      px = cx + lerp(-52, 58, k);
+      py = cy + Math.sin(k * Math.PI) * -22;
+      rot = lerp(-0.55, 0.68, k);
+      scale = 1 + Math.sin(k * Math.PI) * 0.18;
+      callout = k > 0.55 ? "휘익! 파워 스윙!" : "크게 휘두르기";
+    } else if (this.action === "hadoken") {
+      px = cx + lerp(0, 14, k);
+      rot = lerp(0, 0.10, k);
+      highlightZone = k > 0.25 ? "hadoken" : null;
+      callout = k > 0.45 ? "🌀 특수기 발사!" : "상단 좌측 탭";
+    } else if (this.action === "guard") {
+      py = cy + lerp(0, 5, k);
+      highlightZone = k > 0.25 ? "guard" : null;
+      callout = k > 0.45 ? "🛡 가드 홀드 (센서 잠금)" : "하단 패드 꾹!";
+    } else if (this.action === "super") {
+      scale = 1 + k * 0.08;
+      highlightZone = k > 0.25 ? "super" : null;
+      callout = k > 0.45 ? "🔥 SUPER 100% 발동!" : "황금 버튼 탭!";
+    } else if (this.action === "dodge") {
+      // Tilt left -> center -> tilt right cleanly within cycle
+      const swing = Math.sin(phase * Math.PI * 2);
+      rot = swing * 0.56;
+      px = cx + swing * 24;
+      callout = swing < -0.35 ? "⬅ 왼쪽 기울기 (좌 회피)" : swing > 0.35 ? "➡ 오른쪽 기울기 (우 회피)" : "중앙 영점";
+    } else if (this.action === "jump") {
+      // Crisp straight upward lift
+      py = cy + lerp(16, -34, k);
+      scale = 1 + k * 0.08;
+      callout = k > 0.55 ? "⬆ 위로 휙! 점프" : "수직 위로 들기";
+    }
+
+    // Background trajectory / effect visuals behind phone
+    if (this.action === "jab" && k > 0.2) {
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 3;
+      ctx.globalAlpha = 0.75;
+      ctx.beginPath();
+      ctx.moveTo(cx - 20, cy + 4);
+      ctx.lineTo(px - 22, py - 2);
+      ctx.stroke();
+      this._drawArrowHead(ctx, px + 36, py - 4, 0, accent, 10);
+      ctx.globalAlpha = 1;
+    } else if (this.action === "kick" && k > 0.15) {
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 6;
+      ctx.lineCap = "round";
+      ctx.globalAlpha = 0.55;
+      ctx.beginPath();
+      ctx.arc(cx, cy + 36, 74, Math.PI * 1.18, lerp(Math.PI * 1.22, Math.PI * 1.84, k));
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    } else if (this.action === "jump" && k > 0.2) {
+      ctx.strokeStyle = "#ffd32a";
+      ctx.lineWidth = 3;
+      for (const ox of [-48, 48]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + ox, cy + 28);
+        ctx.lineTo(cx + ox, cy - 26 * k);
+        ctx.stroke();
+        this._drawArrowHead(ctx, cx + ox, cy - 28 * k, -Math.PI / 2, "#ffd32a", 8);
+      }
+    } else if (this.action === "dodge") {
+      // Center reference dashed vertical line + left/right arrows
+      ctx.strokeStyle = "rgba(46, 213, 115, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(cx, cy - 58); ctx.lineTo(cx, cy + 54); ctx.stroke();
+      ctx.setLineDash([]);
+      this._drawArrowHead(ctx, cx - 64, cy - 8, Math.PI, "#ffd32a", 9);
+      this._drawArrowHead(ctx, cx + 64, cy - 8, 0, "#ffd32a", 9);
+    } else if (this.action === "guard" && k > 0.35) {
+      // Energy shield around phone
+      ctx.strokeStyle = "#70a1ff";
+      ctx.fillStyle = "rgba(30, 144, 255, 0.16)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(px, py, 56 + k * 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (this.action === "super" && k > 0.35) {
+      // Golden burst rays
+      ctx.strokeStyle = "#ffd32a";
+      ctx.lineWidth = 2.8;
+      ctx.globalAlpha = 0.8;
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2 + phase * 1.4;
+        ctx.beginPath();
+        ctx.moveTo(px + Math.cos(a) * 44, py + Math.sin(a) * 44);
+        ctx.lineTo(px + Math.cos(a) * (62 + k * 14), py + Math.sin(a) * (62 + k * 14));
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    } else if (this.action === "hadoken" && k > 0.35) {
+      // Cyan energy rings launching out
+      ctx.strokeStyle = "#00f5ff";
+      ctx.lineWidth = 2.6;
+      ctx.globalAlpha = 1 - (k - 0.35);
+      ctx.beginPath();
+      ctx.arc(px + 28 + k * 34, py - 14, 10 + k * 16, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    // Draw stylized smartphone held in hand
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(rot);
+    ctx.scale(scale, scale);
+
+    // Subtle hand grip behind phone
+    ctx.fillStyle = "#e6b48a";
+    ctx.strokeStyle = "#b07d56";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(-29, 8, 58, 36, 12) : ctx.rect(-29, 8, 58, 36);
+    ctx.fill();
+    ctx.stroke();
+
+    // Phone chassis
+    const pw = 52, ph = 92;
+    ctx.fillStyle = "#12182c";
+    ctx.strokeStyle = k > 0.4 ? accent : "#70a1ff";
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(-pw / 2, -ph / 2, pw, ph, 10) : ctx.rect(-pw / 2, -ph / 2, pw, ph);
+    ctx.fill();
+    ctx.stroke();
+
+    // Screen zones matching the REAL #pad-screen layout!
+    // Top-left: Special (🌀)
+    ctx.fillStyle = highlightZone === "hadoken" ? "#00f5ff" : "rgba(0, 210, 211, 0.32)";
+    ctx.fillRect(-21, -34, 19, 22);
+    // Top-right: Super (🔥)
+    ctx.fillStyle = highlightZone === "super" ? "#ffd32a" : "rgba(255, 211, 42, 0.25)";
+    ctx.fillRect(2, -34, 19, 22);
+    // Middle mini buttons strip
+    ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+    ctx.fillRect(-21, -8, 42, 12);
+    // Bottom mega guard pad (🛡)
+    ctx.fillStyle = highlightZone === "guard" ? "#1e90ff" : "rgba(44, 62, 140, 0.72)";
+    ctx.fillRect(-21, 8, 42, 28);
+
+    // Zone symbols
+    ctx.font = "800 10px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText("🌀", -11.5, -19);
+    ctx.fillText("🔥", 11.5, -19);
+    ctx.fillStyle = highlightZone === "guard" ? "#ffffff" : "#9ec5ff";
+    ctx.font = "800 8.5px sans-serif";
+    ctx.fillText("🛡 가드", 0, 25);
+
+    // Animated thumb tap/hold indicator on active button zone
+    if (highlightZone) {
+      const tx = highlightZone === "hadoken" ? -11.5 : highlightZone === "super" ? 11.5 : 0;
+      const ty = highlightZone === "guard" ? 22 : -23;
+      ctx.fillStyle = "rgba(255, 216, 177, 0.92)";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(tx, ty, 8.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      this._drawTargetRing(ctx, tx, ty, accent, k);
+    }
+
+    ctx.restore();
+
+    // Live floating action callout above phone
+    if (callout) {
+      ctx.fillStyle = "rgba(9, 14, 28, 0.82)";
+      ctx.fillRect(cx - 86, 34, 172, 20);
+      ctx.fillStyle = accent;
+      ctx.font = "800 11px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(callout, cx, 48);
+    }
+
+    ctx.restore();
+  }
+
+  _drawArrowHead(ctx, x, y, angleRad, color, size = 8) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angleRad);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(size, 0);
+    ctx.lineTo(-size * 0.7, -size * 0.65);
+    ctx.lineTo(-size * 0.7, size * 0.65);
+    ctx.closePath();
+    ctx.fill();
     ctx.restore();
   }
 }

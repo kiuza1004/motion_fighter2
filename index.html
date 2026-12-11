@@ -6,8 +6,8 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <title>MOTION FIGHTER 2 (v6.1.0) — 9종 캐릭터 · TV 연결 & 스마트폰 모션 컨트롤러</title>
-  <link rel="stylesheet" href="./styles/main.css?v=6.1.0" />
+  <title>MOTION FIGHTER 2 (v6.2.0) — 9종 캐릭터 · TV 연결 & 스마트폰 모션 컨트롤러</title>
+  <link rel="stylesheet" href="./styles/main.css?v=6.2.0" />
   <!-- PeerJS 1.5.4 (무료 공용 WebRTC P2P 시그널링, 하위 호환성 우수) -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
 </head>
@@ -16,7 +16,7 @@
   <!-- ==================== 1. MAIN TITLE SCREEN ==================== -->
   <section id="title-screen" class="screen active">
     <div class="title-card">
-      <span class="logo-badge">MOTION FIGHTER 2 · v6.1.0 · TV 연결 & 스마트폰 모션 컨트롤러 · 9종 캐릭터</span>
+      <span class="logo-badge">MOTION FIGHTER 2 · v6.2.0 · TV 연결 & 스마트폰 모션 컨트롤러 · 9종 캐릭터</span>
       <h1 class="game-title">MOTION FIGHTER 2</h1>
       <p class="game-subtitle">
         9종 아케이드 픽셀아트 파이터(엘레나·하루카·발키리아·제피르·잭·오데트·포우·건우·타이거킹)의<br />
@@ -132,29 +132,59 @@
   <section id="test-screen" class="screen">
     <header class="top-nav-header">
       <button id="btn-test-back" class="btn-ghost">🏠 메인</button>
-      <h2>🎯 모션 인식 테스트 <span style="font-size:0.72rem;color:#70a1ff;font-weight:700;">v6.0.0</span></h2>
+      <h2>🎯 모션 인식 테스트 <span style="font-size:0.72rem;color:#70a1ff;font-weight:700;">v6.2.0</span></h2>
       <span id="test-progress-badge" style="font-size:0.78rem;font-weight:800;color:#2ed573;">0 / 7 완료</span>
     </header>
 
     <div class="test-body">
-      <div class="mode-tabs" id="test-preset-tabs">
+      <div class="mode-tabs mode-tabs-4" id="test-preset-tabs">
         <button class="mode-tab preset-tab active" data-preset="hand">✋ 한 손 (0.5m)</button>
         <button class="mode-tab preset-tab" data-preset="upper">🧍 상반신 (1.2m)</button>
         <button class="mode-tab preset-tab" data-preset="full">🏃 전신 (2.0m)</button>
+        <button class="mode-tab preset-tab" id="btn-test-tab-phone" data-testmode="phone">📱 폰 컨트롤러 (TV)</button>
       </div>
 
       <div class="test-stage-row">
-        <div class="test-cam-box">
+        <div class="test-cam-box" id="test-cam-box">
           <video id="test-video" autoplay playsinline muted></video>
           <canvas id="test-overlay-canvas"></canvas>
           <div class="cam-live-badge" id="test-cam-live">
             <div>카메라 준비 중...</div>
           </div>
-          <div class="tilt-meter-bar" title="고개/몸 중심 기울기 게이지">
+          <div class="tilt-meter-bar" id="test-tilt-bar" title="고개/몸 중심 기울기 게이지">
             <div class="tilt-meter-zone" id="tilt-zone-left"></div>
             <div class="tilt-meter-zone" id="tilt-zone-right"></div>
             <div class="tilt-meter-center"></div>
             <div class="tilt-meter-dot" id="tilt-meter-dot"></div>
+          </div>
+
+          <!-- Interactive Smartphone IMU Practice Panel (shown when 📱 폰 컨트롤러 tab active!) -->
+          <div class="test-phone-box hidden" id="test-phone-box">
+            <div class="test-phone-head">
+              <span>📱 폰 움직임 연습</span>
+              <button id="btn-test-phone-sensor" class="btn-ghost active-toggle">📡 센서 켜기</button>
+            </div>
+            <div class="test-phone-status" id="test-phone-status">
+              스마트폰을 직접 움직이거나 TV에 연결된 폰으로 7개 동작을 연습하세요!
+            </div>
+            <div class="test-phone-meters">
+              <div class="pad-meter">
+                <span class="pad-meter-lbl">스윙 강도 (스냅=약 / 강스윙=강)</span>
+                <div class="pad-acc-track"><div class="pad-acc-fill" id="test-phone-acc-fill" style="width:0%;"></div></div>
+              </div>
+              <div class="pad-meter">
+                <span class="pad-meter-lbl">좌/우 기울기 (회피)</span>
+                <div class="pad-tilt-track">
+                  <div class="pad-tilt-mid"></div>
+                  <div class="pad-tilt-dot" id="test-phone-tilt-dot" style="left:50%;"></div>
+                </div>
+              </div>
+            </div>
+            <div class="test-phone-thumb-row">
+              <button id="btn-test-phone-hadoken" class="test-thumb-btn test-thumb-sp">🌀 특수</button>
+              <button id="btn-test-phone-super" class="test-thumb-btn test-thumb-sup">🔥 필살</button>
+              <button id="btn-test-phone-guard" class="test-thumb-btn test-thumb-grd">🛡 가드</button>
+            </div>
           </div>
         </div>
 
@@ -688,6 +718,7 @@
               <div class="tv-pair-actions">
                 <button id="btn-tv-copy-link" class="btn-secondary">📋 연결 링크 복사</button>
                 <button id="btn-tv-fullscreen" class="btn-secondary">⛶ TV 전체화면</button>
+                <button id="btn-tv-open-phone-demo" class="btn-secondary">🎯 폰 조작 시범</button>
                 <button id="btn-tv-stop-host" class="btn-ghost">연결 종료</button>
               </div>
             </div>
@@ -756,7 +787,10 @@
           </div>
 
           <button id="btn-tv-connect-ctrl" class="btn-primary">🚀 TV에 연결 + 움직임 센서 켜기</button>
-          <button id="btn-tv-local-test" class="btn-secondary">🎯 TV 없이 스마트폰 움직임 먼저 테스트</button>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <button id="btn-tv-open-phone-demo-ctrl" class="btn-secondary">🎯 폰 조작 시범·연습</button>
+            <button id="btn-tv-local-test" class="btn-secondary">📱 컨트롤러 패드 테스트</button>
+          </div>
 
           <div class="tv-safety-note">
             ⚠️ 스마트폰을 강하게 던지듯 휘두르지 말고, <strong>가벼운 손목 스냅과 기울기</strong>로 안전하게 플레이하세요. (iPhone은 버튼 터치 시 센서 권한 허용 팝업이 나타납니다)
@@ -993,6 +1027,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=6.1.0"></script>
+  <script type="module" src="./js/main.js?v=6.2.0"></script>
 </body>
 </html>

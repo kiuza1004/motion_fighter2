@@ -197,6 +197,69 @@ export const MOTION_ICONS = {
       <path d="M32 19 V33 L24 43 L28 48 M32 33 L40 43 L36 48 M21 24 L32 21 L43 24" stroke="#f5f7ff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
       <path d="M13 48 V28 M9 32 L13 28 L17 32 M51 48 V28 M47 32 L51 28 L55 32" stroke="#ffd32a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
     `, "#18dcff")
+  },
+
+  /* ==================== 4. TV 연결 스마트폰 움직임 컨트롤러 (IMU + 엄지 패드) ==================== */
+  phone: {
+    jab: wrapSvg(`
+      <!-- 가벼운 손목 스냅 (앞/짧게 톡!) -->
+      <rect x="20" y="16" width="18" height="32" rx="4" fill="#1e2742" stroke="#2ed573" stroke-width="2.4"/>
+      <rect x="23" y="20" width="12" height="22" rx="2" fill="#2ed573" fill-opacity="0.28"/>
+      <path d="M40 26 H53 M48 21 L53 26 L48 31" stroke="#2ed573" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M42 36 H50" stroke="#7bed9f" stroke-width="2.2" stroke-linecap="round"/>
+    `, "#2ed573"),
+
+    kick: wrapSvg(`
+      <!-- 강하게 옆으로 파워 스윙 -->
+      <path d="M12 42 Q26 10 52 24" stroke="#ffa502" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="4 3"/>
+      <g transform="rotate(24 34 32)">
+        <rect x="25" y="15" width="18" height="32" rx="4" fill="#1e2742" stroke="#ffa502" stroke-width="2.6"/>
+        <rect x="28" y="19" width="12" height="22" rx="2" fill="#ffa502" fill-opacity="0.34"/>
+      </g>
+      <path d="M46 18 L54 24 L47 30" stroke="#ffd32a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+    `, "#ffa502"),
+
+    hadoken: wrapSvg(`
+      <!-- 상단 좌측 특수 버튼 탭 / 누른 채 스냅 -->
+      <rect x="20" y="11" width="24" height="42" rx="5" fill="#1e2742" stroke="#00d2d3" stroke-width="2.2"/>
+      <rect x="23" y="16" width="9" height="12" rx="2.5" fill="#00d2d3"/>
+      <rect x="33" y="16" width="8" height="12" rx="2.5" fill="rgba(255,255,255,0.16)"/>
+      <circle cx="27.5" cy="22" r="7" stroke="#00f5ff" stroke-width="2" stroke-opacity="0.7"/>
+      <path d="M11 22 H17 M47 22 H53" stroke="#00f5ff" stroke-width="2.4" stroke-linecap="round"/>
+    `, "#00d2d3"),
+
+    guard: wrapSvg(`
+      <!-- 하단 대형 가드 패드 꾹 누르기 -->
+      <rect x="20" y="11" width="24" height="42" rx="5" fill="#1e2742" stroke="#70a1ff" stroke-width="2.2"/>
+      <rect x="23" y="34" width="18" height="15" rx="3.5" fill="#1e90ff"/>
+      <path d="M32 37 L38 39 V43 C38 46 35 48 32 49 C29 48 26 46 26 43 V39 Z" fill="#ffffff"/>
+      <path d="M13 38 C11 32 11 24 14 18 M51 38 C53 32 53 24 50 18" stroke="#70a1ff" stroke-width="2.2" stroke-linecap="round"/>
+    `, "#70a1ff"),
+
+    super: wrapSvg(`
+      <!-- 게이지 100% 상단 우측 황금 필살기 탭 -->
+      <rect x="20" y="11" width="24" height="42" rx="5" fill="#1e2742" stroke="#ffd32a" stroke-width="2.2"/>
+      <rect x="23" y="16" width="8" height="12" rx="2.5" fill="rgba(255,255,255,0.16)"/>
+      <rect x="32" y="16" width="9" height="12" rx="2.5" fill="#ffd32a"/>
+      <path d="M46 12 L52 8 M48 21 H55 M46 29 L52 33" stroke="#ffd32a" stroke-width="2.4" stroke-linecap="round"/>
+    `, "#ffd32a"),
+
+    dodge: wrapSvg(`
+      <!-- 스마트폰 좌·우 기울기 회피 -->
+      <g transform="rotate(-24 32 34)">
+        <rect x="23" y="16" width="18" height="32" rx="4" fill="#1e2742" stroke="#a29bfe" stroke-width="2.4"/>
+        <rect x="26" y="20" width="12" height="22" rx="2" fill="#a29bfe" fill-opacity="0.32"/>
+      </g>
+      <path d="M10 26 L15 20 M10 26 L16 31 M54 26 L49 20 M54 26 L48 31" stroke="#ffd32a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    `, "#a29bfe"),
+
+    jump: wrapSvg(`
+      <!-- 스마트폰 위로 휙 들어올리기 -->
+      <rect x="23" y="21" width="18" height="30" rx="4" fill="#1e2742" stroke="#18dcff" stroke-width="2.4"/>
+      <rect x="26" y="25" width="12" height="20" rx="2" fill="#18dcff" fill-opacity="0.32"/>
+      <path d="M32 18 V8 M26 13 L32 7 L38 13" stroke="#ffd32a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M14 42 V28 M50 42 V28" stroke="#18dcff" stroke-width="2.2" stroke-linecap="round"/>
+    `, "#18dcff")
   }
 };
 

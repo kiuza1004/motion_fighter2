@@ -446,17 +446,18 @@ for (const preset of ["upper", "full"]) {
 }
 console.log("   OK (0 false positives during stillness/resting/background, all 7 poses verified across 1.2m & 2.0m!)");
 
-console.log("6) Verifying distinct SVG motion illustrations per active preset (hand vs 1.2m vs 2.0m)...");
+console.log("6) Verifying distinct SVG motion illustrations per active preset (hand vs 1.2m vs 2.0m vs phone)...");
 for (const act of ["jab", "kick", "hadoken", "guard", "super", "dodge", "jump"]) {
   const sHand = getMotionIconSvg("hand", act);
   const sUpper = getMotionIconSvg("upper", act);
   const sFull = getMotionIconSvg("full", act);
-  assert(sHand.includes("<svg") && sUpper.includes("<svg") && sFull.includes("<svg"), `Missing SVG for ${act}`);
-  assert(sHand !== sUpper && sUpper !== sFull && sHand !== sFull, `Motion icons must differ per preset for ${act}`);
+  const sPhone = getMotionIconSvg("phone", act);
+  assert(sHand.includes("<svg") && sUpper.includes("<svg") && sFull.includes("<svg") && sPhone.includes("<svg"), `Missing SVG for ${act}`);
+  assert(sHand !== sUpper && sUpper !== sFull && sHand !== sFull && sPhone !== sHand && sPhone !== sUpper && sPhone !== sFull, `Motion icons must differ per preset for ${act}`);
 }
 const visited = [];
 const demo = new MotionDemoPlayer(null, (act) => visited.push(act));
-for (const p of ["hand", "upper", "full"]) {
+for (const p of ["hand", "upper", "full", "phone"]) {
   for (const a of DEMO_ORDER) {
     demo.setTarget(p, a, true);
     const m = demo.getMeta();
@@ -468,7 +469,7 @@ visited.length = 0;
 for (let i = 0; i < 7; i++) demo.step(1);
 assert.strictEqual(visited.length, 7, "Demo must cycle cleanly across all 7 actions");
 assert.deepStrictEqual(visited, ["kick", "hadoken", "guard", "super", "dodge", "jump", "jab"]);
-console.log("   OK (21 distinct SVG illustrations & 7-action sequential MotionDemoPlayer verified!)");
+console.log("   OK (28 distinct SVG illustrations & 7-action sequential MotionDemoPlayer across 4 modes verified!)");
 
 console.log("7) Performance & Zero-Lag Architecture Checks (v3.0.0)...");
 const fighterRendererSrc = fs.readFileSync(path.join(root, "js", "render", "fighterRenderer.js"), "utf8");
