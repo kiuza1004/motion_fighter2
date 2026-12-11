@@ -2451,3 +2451,56 @@ button {
 .test-thumb-sup { background: linear-gradient(135deg, #ff6b2b, #ffd32a); color: #161822; }
 .test-thumb-grd { background: linear-gradient(135deg, #2c3e8c, #1e90ff); }
 
+/* ==================== REAL FIGHTING MOTION MODE STYLE CONTROLS (v6.3.0) ==================== */
+.pad-style-row, .pad-style-mini {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.pad-style-btn {
+  padding: 7px 6px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #b8c4e0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  transition: all 0.12s ease;
+}
+.pad-style-mini .pad-style-btn {
+  padding: 5px 4px;
+  font-size: 0.68rem;
+}
+.pad-style-btn.active {
+  background: linear-gradient(135deg, rgba(255, 71, 87, 0.28), rgba(255, 165, 2, 0.25));
+  border-color: #ffa502;
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(255, 165, 2, 0.28);
+}
+.pad-posture-pill {
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(46, 213, 115, 0.14);
+  border: 1px solid rgba(46, 213, 115, 0.42);
+  color: #7bed9f;
+  font-size: 0.71rem;
+  font-weight: 800;
+  text-align: center;
+  transition: all 0.14s ease;
+}
+.pad-posture-pill.guard-on {
+  background: rgba(30, 144, 255, 0.28);
+  border-color: #70a1ff;
+  color: #ffffff;
+}
+.pad-posture-pill.flat-palm {
+  background: rgba(0, 210, 211, 0.24);
+  border-color: #00f5ff;
+  color: #dff9fb;
+}
+.pad-posture-pill.super-on {
+  background: rgba(255, 211, 42, 0.28);
+  border-color: #ffd32a;
+  color: #ffd32a;
+}
+

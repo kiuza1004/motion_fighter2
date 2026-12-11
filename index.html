@@ -6,8 +6,8 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <title>MOTION FIGHTER 2 (v6.2.0) — 9종 캐릭터 · TV 연결 & 스마트폰 모션 컨트롤러</title>
-  <link rel="stylesheet" href="./styles/main.css?v=6.2.0" />
+  <title>MOTION FIGHTER 2 (v6.3.0) — TV 연결 · 리얼 격투 폰 모션 컨트롤러</title>
+  <link rel="stylesheet" href="./styles/main.css?v=6.3.0" />
   <!-- PeerJS 1.5.4 (무료 공용 WebRTC P2P 시그널링, 하위 호환성 우수) -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
 </head>
@@ -16,7 +16,7 @@
   <!-- ==================== 1. MAIN TITLE SCREEN ==================== -->
   <section id="title-screen" class="screen active">
     <div class="title-card">
-      <span class="logo-badge">MOTION FIGHTER 2 · v6.2.0 · TV 연결 & 스마트폰 모션 컨트롤러 · 9종 캐릭터</span>
+      <span class="logo-badge">MOTION FIGHTER 2 · v6.3.0 · TV 1:1 연결 & 리얼 격투 폰 모션 · 9종 캐릭터</span>
       <h1 class="game-title">MOTION FIGHTER 2</h1>
       <p class="game-subtitle">
         9종 아케이드 픽셀아트 파이터(엘레나·하루카·발키리아·제피르·잭·오데트·포우·건우·타이거킹)의<br />
@@ -132,7 +132,7 @@
   <section id="test-screen" class="screen">
     <header class="top-nav-header">
       <button id="btn-test-back" class="btn-ghost">🏠 메인</button>
-      <h2>🎯 모션 인식 테스트 <span style="font-size:0.72rem;color:#70a1ff;font-weight:700;">v6.2.0</span></h2>
+      <h2>🎯 모션 인식 테스트 <span style="font-size:0.72rem;color:#70a1ff;font-weight:700;">v6.3.0</span></h2>
       <span id="test-progress-badge" style="font-size:0.78rem;font-weight:800;color:#2ed573;">0 / 7 완료</span>
     </header>
 
@@ -161,19 +161,23 @@
           <!-- Interactive Smartphone IMU Practice Panel (shown when 📱 폰 컨트롤러 tab active!) -->
           <div class="test-phone-box hidden" id="test-phone-box">
             <div class="test-phone-head">
-              <span>📱 폰 움직임 연습</span>
+              <span>📱 폰 모션 연습</span>
               <button id="btn-test-phone-sensor" class="btn-ghost active-toggle">📡 센서 켜기</button>
             </div>
+            <div class="pad-style-mini" id="test-phone-style-tabs">
+              <button class="pad-style-btn active" data-imustyle="real">🥊 리얼 격투 모션</button>
+              <button class="pad-style-btn" data-imustyle="snap">🎮 간편 스냅+버튼</button>
+            </div>
             <div class="test-phone-status" id="test-phone-status">
-              스마트폰을 직접 움직이거나 TV에 연결된 폰으로 7개 동작을 연습하세요!
+              폰을 주먹처럼 쥐고 잽·훅·수평 장풍·얼굴 앞 수직 가드(자동!)를 연습하세요!
             </div>
             <div class="test-phone-meters">
               <div class="pad-meter">
-                <span class="pad-meter-lbl">스윙 강도 (스냅=약 / 강스윙=강)</span>
+                <span class="pad-meter-lbl">스윙/펀치 강도 · 자세: <strong id="test-phone-posture" style="color:#7bed9f;">준비</strong></span>
                 <div class="pad-acc-track"><div class="pad-acc-fill" id="test-phone-acc-fill" style="width:0%;"></div></div>
               </div>
               <div class="pad-meter">
-                <span class="pad-meter-lbl">좌/우 기울기 (회피)</span>
+                <span class="pad-meter-lbl">좌/우 위빙 기울기 (회피)</span>
                 <div class="pad-tilt-track">
                   <div class="pad-tilt-mid"></div>
                   <div class="pad-tilt-dot" id="test-phone-tilt-dot" style="left:50%;"></div>
@@ -628,10 +632,10 @@
           3) <strong>🎯 모션 인식 테스트</strong> 화면의 <strong>자동 순차 시범 영상</strong>을 보며 7개 동작을 한 번씩 익히면 실전에서 완벽하게 작동합니다.
         </div>
         <div class="guide-tip" style="margin-top:10px;border-color:rgba(162,155,254,0.5);background:rgba(108,92,231,0.14);">
-          <strong>📺 TV 연결 + 📱 스마트폰 움직임 컨트롤러 (Joy-Con 스타일 · 초정밀 저지연)</strong><br/>
-          • TV/노트북에서 <code>📺 TV 연결 · 스마트폰 움직임 컨트롤러</code> → <code>📺 TV 연결 대기 시작</code>을 누르고, 스마트폰으로 <strong>QR 스캔</strong> 또는 <strong>4자리 코드 입력</strong>으로 연결합니다.<br/>
-          • <strong>조작법</strong>: 가벼운 손목 스냅(약공격) / 강한 스윙(강공격) / 폰 위로 들기(점프) / 폰 좌·우 기울기(회피) / 하단 대형 패드 꾹 누르기(정밀 가드 · 누르는 중 센서 잠금) / 상단 큰 버튼(특수기·초필살기).<br/>
-          • TV 1대에 스마트폰을 <strong>최대 4대</strong>까지 연결해 거실 1:1 / 4인 난투 / 2:2 팀전도 즐길 수 있습니다!
+          <strong>📺 TV 1:1 연결 + 🥊 스마트폰 리얼 격투 모션 (7종 전동작 모방!)</strong><br/>
+          • TV/노트북에서 <code>📺 TV 연결</code> → <code>📺 TV 연결 대기 시작</code>을 열고, 스마트폰 1대로 <strong>QR 스캔</strong> 또는 <strong>4자리 코드 입력</strong>으로 연결합니다.<br/>
+          • <strong>🥊 리얼 격투 모션 모드 (기본)</strong>: 앞으로 직선 잽(약) / 옆으로 파워 훅(강) / 폰을 평평하게 눕혀 앞으로 장풍 밀기(특수) / <strong>얼굴 앞에 수직 세워 자동 복싱 가드!</strong> / 기 100% 시 하늘로 어퍼 만세(초필살) / 좌·우 위빙 기울기(회피) / 수직 위로 휙 들기(점프).<br/>
+          • 원하면 컨트롤러 상단에서 <code>🎮 간편 스냅+버튼</code> 모드로 언제든 전환할 수 있으며, <strong>🎯 모션 테스트 → 📱 폰 컨트롤러 (TV)</strong>에서 60fps 시범 영상을 보며 7동작을 직접 연습할 수 있습니다!
         </div>
       </div>
 
@@ -679,8 +683,8 @@
       <div class="tv-panel active" id="tv-host-panel">
         <div class="lobby-panel" id="tv-host-entry">
           <div class="tv-guide-banner">
-            <strong>📺 TV 화면 설정 안내</strong>
-            <span>노트북↔TV HDMI 연결 또는 TV 브라우저에서 시작하세요. 스마트폰 1~4대를 무선 연결해 1:1(CPU/2인)·4인 난투·2:2 팀전을 초저지연으로 즐길 수 있습니다.</span>
+            <strong>📺 TV 1:1 연결 (TV 1대 ↔ 내 스마트폰 1대)</strong>
+            <span>TV(또는 TV에 연결된 노트북)에서 연결 코드를 열고 스마트폰 1대를 연결하세요. <strong>🥊 리얼 격투 모션</strong>으로 TV 화면을 보며 잽·훅·장풍·복싱 가드로 직접 싸울 수 있습니다!</span>
           </div>
           <div class="lobby-row">
             <select id="tv-host-transport" class="slot-select" style="flex:1;">
@@ -688,10 +692,10 @@
               <option value="local">💻 같은 PC 탭 테스트 (로컬 검증)</option>
             </select>
             <select id="tv-host-mode" class="slot-select" style="flex:1;">
-              <option value="1v1">⚔️ 1:1 대전 (폰 1~2대)</option>
-              <option value="ffa">🔥 3~4인 거실 난투</option>
-              <option value="2v2">🤝 2:2 거실 팀전</option>
+              <option value="1v1">⚔️ 1:1 대전 (내 폰 vs CPU)</option>
               <option value="training">🥊 TV 혼자 연습장</option>
+              <option value="ffa">🔥 4인 난투 (내 폰 + CPU 3)</option>
+              <option value="2v2">🤝 2:2 팀전 (내 폰 + 아군/적 CPU)</option>
             </select>
           </div>
           <div class="lobby-row">
@@ -740,8 +744,8 @@
           </div>
 
           <div class="tv-controllers-head">
-            <span>📱 연결된 스마트폰 컨트롤러</span>
-            <span id="tv-ctrl-count-badge" style="color:#2ed573;">0대 연결됨</span>
+            <span>📱 연결된 내 스마트폰 (P1)</span>
+            <span id="tv-ctrl-count-badge" style="color:#ffd32a;">연결 대기 중...</span>
           </div>
           <div class="lobby-slots-grid" id="tv-controllers-grid"></div>
 
@@ -756,8 +760,8 @@
       <div class="tv-panel" id="tv-ctrl-panel">
         <div class="lobby-panel">
           <div class="tv-guide-banner">
-            <strong>📱 스마트폰 움직임 컨트롤러 (Joy-Con 스타일)</strong>
-            <span>손목 스냅(약공격) · 강한 스윙(강공격) · 위로 들기(점프) · 좌/우 기울기(회피) + 엄지 대형 가드·특수·필살 버튼으로 초정밀 조작!</span>
+            <strong>🥊 스마트폰 리얼 격투 모션 컨트롤러 (1 TV · 1 Phone)</strong>
+            <span>직선 잽(약) · 파워 훅(강) · 수평 장풍 밀기(특수) · <strong>얼굴 앞 수직 자동 가드</strong> · 하늘 만세 초필살 · 좌/우 위빙(회피) · 수직 점프! (간편 스냅+버튼 전환 가능)</span>
           </div>
 
           <div class="lobby-row">
@@ -841,6 +845,13 @@
             <div class="pad-bar-track"><div class="pad-super-fill" id="pad-super-fill" style="width:0%;"></div></div>
           </div>
         </div>
+
+        <!-- Real Fighting Motion vs Simple Snap+Button Mode Switch -->
+        <div class="pad-style-row" id="pad-style-tabs">
+          <button class="pad-style-btn active" data-imustyle="real">🥊 리얼 격투 모션 (자동 가드·장풍)</button>
+          <button class="pad-style-btn" data-imustyle="snap">🎮 간편 스냅 + 버튼</button>
+        </div>
+        <div class="pad-posture-pill" id="pad-posture-pill">🥊 준비 자세 — 잽·훅·수평 장풍 · 얼굴 앞 세우면 자동 가드!</div>
 
         <!-- iOS / Sensor Permission Activation Banner -->
         <div class="pad-perm-banner hidden" id="pad-perm-banner">
@@ -1027,6 +1038,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=6.2.0"></script>
+  <script type="module" src="./js/main.js?v=6.3.0"></script>
 </body>
 </html>

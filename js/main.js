@@ -16,10 +16,10 @@ import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?
 import { BattleEngine } from "./engine/battleEngine.js?v=6.1.0";
 import { NetworkManager } from "./net/networkManager.js?v=6.0.0";
 import { TvLinkManager } from "./net/tvLinkManager.js?v=6.1.0";
-import { ImuController } from "./input/imuController.js?v=6.1.0";
+import { ImuController } from "./input/imuController.js?v=6.3.0";
 import { renderQrToCanvas } from "./ui/qrRenderer.js?v=6.1.0";
-import { getMotionIconSvg } from "./ui/motionIcons.js?v=6.2.0";
-import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=6.2.0";
+import { getMotionIconSvg } from "./ui/motionIcons.js?v=6.3.0";
+import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=6.3.0";
 import { MatchRecorder } from "./media/matchRecorder.js?v=6.0.0";
 
 const MODE_DESCRIPTIONS = {
@@ -64,6 +64,15 @@ const PRESET_CHECKLIST_GUIDES = {
     super: "SUPER 100% 황금 발광 시 상단 우측 🔥 버튼 탭!",
     dodge: (th) => `스마트폰 좌/우 기울기 (±${th}° · 중앙 복귀)`,
     jump: "스마트폰을 수직 위로 휙 들어올리기!"
+  },
+  phoneReal: {
+    jab: "앞으로 직선 복싱 잽! (회전 적게 정면으로 톡!)",
+    kick: "옆으로 크게 파워 훅 스윙! (팔·손목 회전 강타)",
+    hadoken: "폰을 수평(손바닥 폼)으로 눕혀 앞으로 장풍 밀기!",
+    guard: "주먹 쥔 폰을 얼굴 앞에 수직 세우기 (자동 복싱 가드!)",
+    super: "SUPER 100% 시 하늘로 번쩍 어퍼 만세! (+ 🔥 버튼)",
+    dodge: (th) => `주먹·상체 좌/우 위빙 기울기 (±${th}° · 중앙 복귀)`,
+    jump: "폰을 수직 위로 휙 들기 / 제자리 살짝 점프!"
   }
 };
 
@@ -93,7 +102,9 @@ const app = {
   imu: new ImuController(),
   padTestMode: false,
   testPhoneMode: false,
+  imuStyle: "real", // "real" (🥊 리얼 격투 모션) | "snap" (🎮 간편 스냅+버튼)
   padCharId: "elena",
+  padGuardManual: false,
   padGuardActive: false,
   wakeLock: null,
   lastTvHudSyncMs: 0,
@@ -497,12 +508,26 @@ function renderTestComboPanel() {
  * 2. VISION ENGINE & PRESET / STAND HUD MANAGEMENT
  * ========================================================================= */
 function getActiveTestMode() {
-  return app.testPhoneMode ? "phone" : app.capturePreset;
+  if (!app.testPhoneMode) return app.capturePreset;
+  return app.imuStyle === "real" ? "phoneReal" : "phone";
+}
+
+function setImuStyle(style) {
+  app.imuStyle = style === "snap" ? "snap" : "real";
+  app.imu.setStyle(app.imuStyle);
+  document.querySelectorAll("[data-imustyle]").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.imustyle === app.imuStyle);
+  });
+  updatePadPostureUI(app.imu.livePosture, app.imu.autoGuardActive);
+  if (app.testPhoneMode) {
+    applyTestModeUI();
+  }
 }
 
 function applyTestModeUI() {
   const mode = getActiveTestMode();
-  const isPhone = mode === "phone";
+  const isPhone = app.testPhoneMode;
+  const isReal = isPhone && app.imuStyle === "real";
 
   // Sync Test Screen 4 tabs cleanly without affecting Title / Game HUD camera presets
   document.querySelectorAll("#test-preset-tabs [data-preset]").forEach(btn => {
@@ -511,6 +536,9 @@ function applyTestModeUI() {
   document.getElementById("btn-test-tab-phone").classList.toggle("active", isPhone);
   document.getElementById("test-cam-box").classList.toggle("phone-mode", isPhone);
   document.getElementById("test-phone-box").classList.toggle("hidden", !isPhone);
+  document.querySelectorAll("#test-phone-style-tabs [data-imustyle]").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.imustyle === app.imuStyle);
+  });
 
   const guide = PRESET_CHECKLIST_GUIDES[mode] || PRESET_CHECKLIST_GUIDES.hand;
   for (const key of ["jab", "kick", "hadoken", "guard", "super", "dodge", "jump"]) {
@@ -526,7 +554,7 @@ function applyTestModeUI() {
   document.getElementById("chk-sub-dodge").textContent = guide.dodge(tiltRef);
   document.getElementById("chk-sub-jump").textContent = guide.jump;
   document.getElementById("sensitivity-label").textContent =
-    isPhone ? "폰 스냅·기울기 민감도"
+    isPhone ? (isReal ? "리얼 펀치·가드 민감도" : "폰 스냅·기울기 민감도")
       : mode === "hand" ? "고개 기울기 민감도"
       : mode === "full" ? "전신 회피·점프 민감도"
       : "상반신 회피·점프 민감도";
@@ -535,16 +563,21 @@ function applyTestModeUI() {
     const statusEl = document.getElementById("test-phone-status");
     const sensorBtn = document.getElementById("btn-test-phone-sensor");
     if (app.tvLink.isHostActive()) {
-      statusEl.textContent = `📺 TV 연결 활성 [${app.tvLink.roomCode}] — 연결된 폰(${app.tvLink.getConnectedCount()}대)을 움직여 TV 더미로 바로 연습하세요!`;
+      statusEl.textContent = `📺 TV 연결 활성 [${app.tvLink.roomCode}] — 내 스마트폰을 움직여 TV 더미로 바로 연습하세요!`;
     } else if (app.imu.active) {
-      statusEl.textContent = "📡 센서 작동 중! 손목 스냅·강스윙·위로 들기·좌/우 기울기를 해보세요!";
+      statusEl.textContent = isReal
+        ? "🥊 리얼 격투 ON! 직선 잽 · 옆 훅 · 수평 장풍 · 얼굴 앞 세우면 자동 가드!"
+        : "📡 스냅 모드 ON! 손목 스냅 · 강스윙 · 위로 들기 · 좌/우 기울기!";
     } else if (app.imu.needsExplicitPermission()) {
       statusEl.textContent = "위 '📡 센서 켜기' 버튼을 한 번 눌러 스마트폰 움직임 센서를 켜세요!";
     } else {
-      statusEl.textContent = "📱 스마트폰을 직접 움직이거나 TV 연결 폰 / 키보드(J·K·L·Space·U·A/D·W)로 연습하세요!";
+      statusEl.textContent = isReal
+        ? "🥊 폰을 주먹처럼 쥐고 잽·훅·수평 장풍·얼굴 앞 수직 가드(자동!)를 연습하세요!"
+        : "📱 스마트폰 스냅·기울기 또는 하단 버튼/키보드로 연습하세요!";
     }
     sensorBtn.textContent = app.imu.active ? "📡 센서 ON" : "📡 센서 켜기";
     sensorBtn.classList.toggle("active-toggle", app.imu.active);
+    app.imu.setSuperReady(isReal && app.watchingAction === "super");
   }
 
   selectDemoAction(app.watchingAction);
@@ -573,6 +606,10 @@ async function setCapturePreset(preset) {
 function selectDemoAction(actionKey, keepAuto = app.demoPlayer.autoCycle) {
   app.watchingAction = actionKey || "jab";
   app.demoPlayer.setTarget(getActiveTestMode(), app.watchingAction, keepAuto);
+  if (app.testPhoneMode && app.imuStyle === "real") {
+    // Allow practicing hands-free sky-uppercut SUPER when viewing the super action!
+    app.imu.setSuperReady(app.watchingAction === "super");
+  }
   document.querySelectorAll(".check-card").forEach(card => {
     card.classList.toggle("watching", card.dataset.check === app.watchingAction);
   });
@@ -1098,6 +1135,7 @@ async function switchScreen(target) {
   }
   if ((app.currentScreen === "pad" && target !== "pad") || (app.currentScreen === "test" && target !== "test" && target !== "pad")) {
     app.imu.stop();
+    app.padGuardManual = false;
     app.padGuardActive = false;
   }
   app.currentScreen = target;
@@ -1522,7 +1560,8 @@ slider.addEventListener("input", () => {
     app.imu.setSensitivity(mult);
     const tiltDeg = app.imu.getThresholds().tiltDeg;
     document.getElementById("tilt-sensitivity-val").textContent = `${Math.round(mult * 100)}%`;
-    document.getElementById("chk-sub-dodge").textContent = PRESET_CHECKLIST_GUIDES.phone.dodge(tiltDeg);
+    document.getElementById("chk-sub-dodge").textContent =
+      (PRESET_CHECKLIST_GUIDES[getActiveTestMode()] || PRESET_CHECKLIST_GUIDES.phone).dodge(tiltDeg);
   } else {
     app.vision.setTiltThreshold(val);
     document.getElementById("tilt-sensitivity-val").textContent = `±${val}°`;
@@ -2097,7 +2136,14 @@ function renderTvHostUI(view) {
   document.getElementById("tv-code-display").textContent = view.roomCode;
   document.getElementById("tv-active-mode").value = view.matchMode;
   document.getElementById("tv-active-stage").value = view.stageId;
-  document.getElementById("tv-ctrl-count-badge").textContent = `${view.controllers.length}대 연결됨`;
+  const countBadge = document.getElementById("tv-ctrl-count-badge");
+  if (view.controllers.length === 0) {
+    countBadge.textContent = "연결 대기 중...";
+    countBadge.style.color = "#ffd32a";
+  } else {
+    countBadge.textContent = `🟢 스마트폰 연결됨 ✓`;
+    countBadge.style.color = "#2ed573";
+  }
 
   const pairUrl = buildTvPairUrl(view.roomCode, view.transport);
   try {
@@ -2108,33 +2154,42 @@ function renderTvHostUI(view) {
 
   const grid = document.getElementById("tv-controllers-grid");
   grid.innerHTML = "";
-  const maxSlots = Math.max(view.controllers.length, (view.matchMode === "1v1" || view.matchMode === "training") ? 2 : 4);
-  for (let i = 0; i < maxSlots; i++) {
-    const ctrl = view.controllers.find(c => c.slotIndex === i);
-    const card = document.createElement("div");
-    if (!ctrl) {
-      card.className = "slot-card";
-      card.innerHTML = `
-        <div class="slot-head"><span style="color:var(--text-dim);">P${i + 1} 슬롯</span><span style="font-size:0.72rem;color:#70a1ff;">🤖 CPU 자동</span></div>
-        <div style="font-size:0.74rem;color:var(--text-dim);">스마트폰 추가 연결 시 바로 참여</div>
-      `;
-      grid.appendChild(card);
-      continue;
-    }
-    const cDef = getCharacterById(ctrl.charId);
-    const teamCls = view.matchMode === "2v2" ? (ctrl.team === "red" ? "team-red" : "team-blue") : "";
-    card.className = `slot-card is-me ${teamCls}`;
-    card.dataset.tvSlot = String(ctrl.slotIndex);
-    card.innerHTML = `
-      <div class="slot-head">
-        <span>📱 P${ctrl.slotIndex + 1} · ${ctrl.name}</span>
-        <span style="font-size:0.72rem;color:#2ed573;">연결됨 ✓</span>
-      </div>
-      <div style="font-size:0.82rem;font-weight:800;color:#fff;">${cDef.emoji} ${cDef.name}</div>
-      <div class="tv-slot-ping" style="font-size:0.7rem;color:#ffd32a;">폰을 움직여 입력을 테스트해보세요!</div>
+  const p1 = view.controllers[0] || null;
+  const p1Card = document.createElement("div");
+  if (!p1) {
+    p1Card.className = "slot-card";
+    p1Card.innerHTML = `
+      <div class="slot-head"><span style="color:#ffd32a;">📱 내 스마트폰 (P1)</span><span style="font-size:0.72rem;color:#9aa4c2;">대기 중</span></div>
+      <div style="font-size:0.76rem;color:var(--text-dim);">위 QR을 스캔하거나 4자리 코드를 입력하면 바로 연결됩니다!</div>
     `;
-    grid.appendChild(card);
+  } else {
+    const cDef = getCharacterById(p1.charId);
+    p1Card.className = "slot-card is-me";
+    p1Card.dataset.tvSlot = String(p1.slotIndex);
+    p1Card.innerHTML = `
+      <div class="slot-head">
+        <span>🥊 P1 · ${p1.name}</span>
+        <span style="font-size:0.72rem;color:#2ed573;">연결 완료 ✓</span>
+      </div>
+      <div style="font-size:0.84rem;font-weight:800;color:#fff;">${cDef.emoji} ${cDef.name}</div>
+      <div class="tv-slot-ping" style="font-size:0.7rem;color:#ffd32a;">폰을 쥐고 잽·훅을 날려 반응 테스트!</div>
+    `;
   }
+  grid.appendChild(p1Card);
+
+  const oppCard = document.createElement("div");
+  oppCard.className = "slot-card";
+  const modeDescMap = {
+    "1v1": "🤖 1:1 CPU 상대 자동 배치",
+    "training": "🥊 무한 체력 연습 더미",
+    "ffa": "🤖 CPU 3명과 4인 난투전",
+    "2v2": "🤖 아군 1 + 적군 2 CPU 2:2 팀전"
+  };
+  oppCard.innerHTML = `
+    <div class="slot-head"><span style="color:#70a1ff;">⚔️ 대전 상대 구성</span><span style="font-size:0.72rem;color:#7bed9f;">자동 준비</span></div>
+    <div style="font-size:0.76rem;color:#dfe4ea;">${modeDescMap[view.matchMode] || "🤖 CPU 상대 자동 배치"}</div>
+  `;
+  grid.appendChild(oppCard);
 }
 
 function launchTvBattle(forceTraining = false) {
@@ -2220,19 +2275,64 @@ function dispatchPadAction(action, source = "btn") {
   document.getElementById("pad-motion-readout").textContent = labels[action] || action;
 }
 
-function setPadGuard(active) {
-  const next = !!active;
-  if (app.padGuardActive === next) return;
-  app.padGuardActive = next;
-  app.imu.setGuardLock(next);
-  document.getElementById("pad-btn-guard").classList.toggle("pressed", next);
-  if (next) {
-    app.imu.vibrate("guard");
-    document.getElementById("pad-motion-readout").textContent = "🛡 가드 홀드 중 (센서 잠금)";
+function updatePadPostureUI(posture, autoGuard) {
+  const pill = document.getElementById("pad-posture-pill");
+  const testPostureEl = document.getElementById("test-phone-posture");
+  const isReal = app.imuStyle === "real";
+
+  let text = "🎮 간편 스냅 모드 — 손목 스냅(약) · 강스윙(강) · 하단 패드(가드)";
+  let shortText = "스냅 대기";
+  let cls = "";
+
+  if (isReal) {
+    if (autoGuard) {
+      text = "🛡 복싱 오토 가드 ON! (얼굴 앞 수직 방어 · 바로 펀치 가능)";
+      shortText = "🛡 오토 가드!";
+      cls = "guard-on";
+    } else if (posture === "superReady") {
+      text = "🔥 SUPER 100%! 주먹을 하늘로 번쩍 올려 초필살 발동!";
+      shortText = "🔥 초필살 준비!";
+      cls = "super-on";
+    } else if (posture === "flatPalm") {
+      text = "🌀 장풍 평면 폼 감지 — 앞으로 쭉 밀어 특수기 발사!";
+      shortText = "🌀 장풍 폼";
+      cls = "flat-palm";
+    } else {
+      text = "🥊 준비 자세 — 직선 잽 · 옆 훅 · 수평 장풍 · 세우면 자동 가드!";
+      shortText = "🥊 전투 준비";
+    }
+  }
+
+  if (pill) {
+    pill.textContent = text;
+    pill.className = `pad-posture-pill${cls ? " " + cls : ""}`;
+  }
+  if (testPostureEl) {
+    testPostureEl.textContent = shortText;
+  }
+}
+
+function syncEffectivePadGuard() {
+  const effective = app.padGuardManual || (app.imuStyle === "real" && app.imu.autoGuardActive);
+  if (app.padGuardActive === effective) return;
+  app.padGuardActive = effective;
+  document.getElementById("pad-btn-guard").classList.toggle("pressed", effective);
+  if (effective) {
+    document.getElementById("pad-motion-readout").textContent = app.padGuardManual
+      ? "🛡 가드 홀드 중 (버튼)"
+      : "🛡 얼굴 앞 수직 자세 → 자동 가드 ON!";
   }
   if (app.tvLink.isControllerActive()) {
-    app.tvLink.sendGuard(next);
+    app.tvLink.sendGuard(effective);
   }
+}
+
+function setPadGuard(active) {
+  const next = !!active;
+  app.padGuardManual = next;
+  app.imu.setGuardLock(next);
+  if (next) app.imu.vibrate("guard");
+  syncEffectivePadGuard();
 }
 
 async function openPadScreen({ isTestMode = false } = {}) {
@@ -2357,6 +2457,7 @@ app.tvLink.onHudSync = (hud) => {
   document.getElementById("pad-super-fill").classList.toggle("ready", sup >= 100);
   document.getElementById("pad-super-text").textContent = sup >= 100 ? "READY!" : `${sup}%`;
   document.getElementById("pad-btn-super").classList.toggle("ready", sup >= 100);
+  app.imu.setSuperReady(sup >= 100);
 
   const remoteStartBtn = document.getElementById("btn-pad-remote-start");
   const remotePauseBtn = document.getElementById("btn-pad-remote-pause");
@@ -2385,6 +2486,16 @@ app.imu.onAction = (action) => {
   }
 };
 
+app.imu.onAutoGuard = (active) => {
+  if (app.currentScreen === "pad") {
+    syncEffectivePadGuard();
+    updatePadPostureUI(app.imu.livePosture, active);
+  } else if (app.currentScreen === "test" && app.testPhoneMode && app.imuStyle === "real") {
+    updatePadPostureUI(app.imu.livePosture, active);
+    if (active) handleTestRecognized("guard");
+  }
+};
+
 app.imu.onTelemetry = (info) => {
   const accPct = Math.min(100, Math.round((info.mag / Math.max(1, info.kickAcc * 1.15)) * 100));
   const maxTilt = Math.max(25, info.tiltDeg * 1.5);
@@ -2394,11 +2505,22 @@ app.imu.onTelemetry = (info) => {
   if (app.currentScreen === "pad") {
     document.getElementById("pad-acc-fill").style.width = `${accPct}%`;
     document.getElementById("pad-tilt-dot").style.left = `${dotPct}%`;
+    updatePadPostureUI(info.posture, info.autoGuardActive);
   } else if (app.currentScreen === "test" && app.testPhoneMode) {
     document.getElementById("test-phone-acc-fill").style.width = `${accPct}%`;
     document.getElementById("test-phone-tilt-dot").style.left = `${dotPct}%`;
+    updatePadPostureUI(info.posture, info.autoGuardActive);
   }
 };
+
+// IMU Style toggle buttons (🥊 리얼 격투 모션 vs 🎮 간편 스냅+버튼) across Pad & Test screens
+document.querySelectorAll("[data-imustyle]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    app.sound.unlock();
+    setImuStyle(btn.dataset.imustyle);
+    app.imu.vibrate("tap");
+  });
+});
 
 app.imu.onStatusChange = (msg) => {
   if (app.currentScreen === "pad") {
@@ -2663,6 +2785,7 @@ buildSelectUI();
 updateActionButtonLabels();
 updateTiltMeterZones();
 updateBgmUI();
+setImuStyle("real");
 setCapturePreset(app.capturePreset);
 checkUrlTvAutoPair();
 requestAnimationFrame(mainLoop);

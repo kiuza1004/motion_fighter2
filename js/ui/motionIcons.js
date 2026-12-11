@@ -260,6 +260,68 @@ export const MOTION_ICONS = {
       <path d="M32 18 V8 M26 13 L32 7 L38 13" stroke="#ffd32a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
       <path d="M14 42 V28 M50 42 V28" stroke="#18dcff" stroke-width="2.2" stroke-linecap="round"/>
     `, "#18dcff")
+  },
+
+  /* ==================== 5. TV 연결 스마트폰 리얼 격투 모션 (7종 전동작 모방!) ==================== */
+  phoneReal: {
+    jab: wrapSvg(`
+      <!-- 앞으로 직선 복싱 잽! -->
+      <circle cx="16" cy="24" r="6" fill="#cbd5f5"/>
+      <path d="M16 30 V50 M16 35 H35" stroke="#2ed573" stroke-width="4.5" stroke-linecap="round"/>
+      <rect x="33" y="21" width="11" height="20" rx="3" fill="#1e2742" stroke="#2ed573" stroke-width="2.4"/>
+      <path d="M46 31 H57 M52 26 L57 31 L52 36" stroke="#7bed9f" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+    `, "#2ed573"),
+
+    kick: wrapSvg(`
+      <!-- 옆으로 크게 훅 스윙! -->
+      <path d="M12 45 C18 14 42 12 54 27" stroke="#ffa502" stroke-width="4" stroke-linecap="round"/>
+      <path d="M47 21 L55 27 L48 33" stroke="#ffd32a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <g transform="rotate(30 34 32)">
+        <rect x="27" y="18" width="14" height="26" rx="3.5" fill="#1e2742" stroke="#ffa502" stroke-width="2.4"/>
+        <circle cx="34" cy="31" r="4" fill="#ffa502"/>
+      </g>
+    `, "#ffa502"),
+
+    hadoken: wrapSvg(`
+      <!-- 폰을 수평으로 눕혀 앞으로 장풍 밀기! -->
+      <rect x="11" y="31" width="26" height="10" rx="3" fill="#1e2742" stroke="#00d2d3" stroke-width="2.4"/>
+      <path d="M16 36 H32" stroke="#00f5ff" stroke-width="2.2" stroke-linecap="round"/>
+      <circle cx="48" cy="36" r="9" fill="#00d2d3" fill-opacity="0.35" stroke="#00f5ff" stroke-width="2.4"/>
+      <path d="M38 36 H46 M43 32 L47 36 L43 40" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    `, "#00d2d3"),
+
+    guard: wrapSvg(`
+      <!-- 얼굴 앞에 폰 수직 세워 복싱 오토 가드! -->
+      <circle cx="21" cy="24" r="7" fill="#cbd5f5"/>
+      <path d="M21 32 V52 M21 39 L34 36" stroke="#70a1ff" stroke-width="4" stroke-linecap="round"/>
+      <rect x="33" y="14" width="12" height="26" rx="3.5" fill="#1e2742" stroke="#1e90ff" stroke-width="2.5"/>
+      <path d="M51 15 V40" stroke="#70a1ff" stroke-width="3.6" stroke-linecap="round"/>
+      <path d="M47 18 L51 14 L55 18" stroke="#70a1ff" stroke-width="2" stroke-linecap="round"/>
+    `, "#70a1ff"),
+
+    super: wrapSvg(`
+      <!-- 하늘로 번쩍 어퍼 만세 초필살! -->
+      <rect x="26" y="19" width="12" height="24" rx="3" fill="#1e2742" stroke="#ffd32a" stroke-width="2.5"/>
+      <path d="M32 52 V43" stroke="#ffd32a" stroke-width="4.5" stroke-linecap="round"/>
+      <path d="M32 16 V7 M27 11 L32 6 L37 11" stroke="#ffd32a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M13 18 L20 22 M51 18 L44 22 M14 34 L20 32 M50 34 L44 32" stroke="#ff6b2b" stroke-width="2.4" stroke-linecap="round"/>
+    `, "#ffd32a"),
+
+    dodge: wrapSvg(`
+      <!-- 상체·주먹 좌/우 위빙 스웨이 -->
+      <line x1="32" y1="10" x2="32" y2="54" stroke="rgba(46,213,115,0.5)" stroke-width="2" stroke-dasharray="3 3"/>
+      <g transform="rotate(-24 26 36)">
+        <rect x="19" y="18" width="13" height="26" rx="3.5" fill="#1e2742" stroke="#a29bfe" stroke-width="2.4"/>
+      </g>
+      <path d="M41 31 H54 M49 26 L54 31 L49 36 M21 26 L11 31 L16 36" stroke="#ffd32a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    `, "#a29bfe"),
+
+    jump: wrapSvg(`
+      <!-- 폰을 위로 휙 들기 / 제자리 살짝 점프 -->
+      <rect x="25" y="23" width="14" height="25" rx="3.5" fill="#1e2742" stroke="#18dcff" stroke-width="2.4"/>
+      <path d="M32 20 V9 M26 14 L32 8 L38 14" stroke="#18dcff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M14 48 H50" stroke="rgba(255,255,255,0.3)" stroke-width="2" stroke-dasharray="4 3"/>
+    `, "#18dcff")
   }
 };
 

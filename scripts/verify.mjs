@@ -446,18 +446,20 @@ for (const preset of ["upper", "full"]) {
 }
 console.log("   OK (0 false positives during stillness/resting/background, all 7 poses verified across 1.2m & 2.0m!)");
 
-console.log("6) Verifying distinct SVG motion illustrations per active preset (hand vs 1.2m vs 2.0m vs phone)...");
+console.log("6) Verifying distinct SVG motion illustrations per active preset (hand vs 1.2m vs 2.0m vs phone vs phoneReal)...");
 for (const act of ["jab", "kick", "hadoken", "guard", "super", "dodge", "jump"]) {
   const sHand = getMotionIconSvg("hand", act);
   const sUpper = getMotionIconSvg("upper", act);
   const sFull = getMotionIconSvg("full", act);
   const sPhone = getMotionIconSvg("phone", act);
-  assert(sHand.includes("<svg") && sUpper.includes("<svg") && sFull.includes("<svg") && sPhone.includes("<svg"), `Missing SVG for ${act}`);
-  assert(sHand !== sUpper && sUpper !== sFull && sHand !== sFull && sPhone !== sHand && sPhone !== sUpper && sPhone !== sFull, `Motion icons must differ per preset for ${act}`);
+  const sReal = getMotionIconSvg("phoneReal", act);
+  const uniq = new Set([sHand, sUpper, sFull, sPhone, sReal]);
+  assert(sHand.includes("<svg") && sUpper.includes("<svg") && sFull.includes("<svg") && sPhone.includes("<svg") && sReal.includes("<svg"), `Missing SVG for ${act}`);
+  assert.strictEqual(uniq.size, 5, `Motion icons must all differ across 5 modes for ${act}`);
 }
 const visited = [];
 const demo = new MotionDemoPlayer(null, (act) => visited.push(act));
-for (const p of ["hand", "upper", "full", "phone"]) {
+for (const p of ["hand", "upper", "full", "phone", "phoneReal"]) {
   for (const a of DEMO_ORDER) {
     demo.setTarget(p, a, true);
     const m = demo.getMeta();
@@ -469,7 +471,7 @@ visited.length = 0;
 for (let i = 0; i < 7; i++) demo.step(1);
 assert.strictEqual(visited.length, 7, "Demo must cycle cleanly across all 7 actions");
 assert.deepStrictEqual(visited, ["kick", "hadoken", "guard", "super", "dodge", "jump", "jab"]);
-console.log("   OK (28 distinct SVG illustrations & 7-action sequential MotionDemoPlayer across 4 modes verified!)");
+console.log("   OK (35 distinct SVG illustrations & 7-action sequential MotionDemoPlayer across 5 modes verified!)");
 
 console.log("7) Performance & Zero-Lag Architecture Checks (v3.0.0)...");
 const fighterRendererSrc = fs.readFileSync(path.join(root, "js", "render", "fighterRenderer.js"), "utf8");
@@ -880,5 +882,87 @@ const qrLong = generateQrMatrix("https://kiuza1004.github.io/motion_fighter2/?tv
 assert.strictEqual(qrLong.version, 6);
 assert.strictEqual(qrLong.size, 41);
 console.log("   OK (IMU 46ms peak/backswing/world-up/tilt/highpass, TV 1-4P Link & guard safety, ISO 18004 QR verified!)");
+
+console.log("12) Verifying v6.3.0 Real Fighting Motion Mode (Auto-Guard, Straight Jab, Hook, Flat-Palm Hadoken, Sky Super, Jump, Sway)...");
+const realImu = new ImuController();
+realImu.setStyle("real");
+const rEv = [];
+const rGuards = [];
+realImu.onAction = (a) => rEv.push(a);
+realImu.onAutoGuard = (g) => rGuards.push(g);
+let rt = 1000;
+
+// 12a. Relaxed 40-deg boxing stance calibration & stillness -> 0 actions, 0 auto-guard!
+for (let i = 0; i < 20; i++) {
+  rt += 20;
+  realImu.processOrientationSample({ beta: 40, gamma: 0, angle: 0 }, rt);
+  realImu.processMotionSample({ ax: 0.4, ay: 0.3, az: 0.2, gx: 0, gy: 6.3, gz: 7.5, rotAlpha: 5, rotBeta: 5, rotGamma: 5 }, rt);
+}
+assert.strictEqual(rEv.length, 0, "Real mode relaxed stance must trigger 0 actions");
+assert.strictEqual(realImu.autoGuardActive, false, "Real mode relaxed stance must not auto-guard");
+
+// 12b. Raise fist vertically upright in front of face (beta=85) for 200ms -> Auto-Guard ON!
+for (let i = 0; i < 12; i++) {
+  rt += 20;
+  realImu.processOrientationSample({ beta: 85, gamma: 0, angle: 0 }, rt);
+  realImu.processMotionSample({ ax: 0.2, ay: 0.1, az: 0.2, gx: 0, gy: 9.75, gz: 0.8, rotAlpha: 4, rotBeta: 4, rotGamma: 4 }, rt);
+}
+assert.strictEqual(realImu.autoGuardActive, true, "Raising fist upright in front of face must activate Auto-Guard");
+assert.deepStrictEqual(rGuards, [true], "onAutoGuard(true) must fire once");
+
+// 12c. Straight boxing jab right out of guard -> Auto-Guard drops & fires single "jab"!
+rt += 20;
+realImu.processMotionSample({ ax: 2.0, ay: 0.5, az: 13.0, gx: 2, gy: 9.75, gz: 13.8, rotAlpha: 60, rotBeta: 50, rotGamma: 30 }, rt);
+rt += 50;
+realImu.processMotionSample({ ax: 0, ay: 0, az: 0, gx: 0, gy: 9.75, gz: 0.8, rotAlpha: 0, rotBeta: 0, rotGamma: 0 }, rt);
+assert.strictEqual(realImu.autoGuardActive, false, "Launching punch must drop Auto-Guard cleanly");
+assert.deepStrictEqual(rEv, ["jab"], `Straight jab out of guard must fire jab, got: ${rEv.join(",")}`);
+
+// 12d. Wide rotational boxing hook (high gyro >= 315 deg/s) -> single "kick"!
+rEv.length = 0;
+rt += 300;
+realImu.processOrientationSample({ beta: 45, gamma: 0, angle: 0 }, rt);
+realImu.processMotionSample({ ax: 11.0, ay: 1.0, az: 4.0, gx: 11, gy: 7.0, gz: 11.0, rotAlpha: 380, rotBeta: 60, rotGamma: 40 }, rt);
+rt += 50;
+realImu.processMotionSample({ ax: 0, ay: 0, az: 0, gx: 0, gy: 7.0, gz: 7.0, rotAlpha: 0, rotBeta: 0, rotGamma: 0 }, rt);
+assert.deepStrictEqual(rEv, ["kick"], `Rotational boxing hook must fire kick, got: ${rEv.join(",")}`);
+
+// 12e. Flat-palm horizontal Hadoken push (|uz| ~ 0.96, forward acc, low gyro) -> single "hadoken"!
+rEv.length = 0;
+rt += 300;
+for (let i = 0; i < 15; i++) {
+  rt += 16;
+  realImu.processOrientationSample({ beta: 8, gamma: 0, angle: 0 }, rt);
+  realImu.processMotionSample({ ax: 0, ay: 0, az: 0, gx: 0, gy: 1.0, gz: 9.76, rotAlpha: 0, rotBeta: 0, rotGamma: 0 }, rt);
+}
+rt += 16;
+realImu.processMotionSample({ ax: 1.0, ay: 13.5, az: 0.5, gx: 1.0, gy: 14.5, gz: 10.2, rotAlpha: 40, rotBeta: 30, rotGamma: 20 }, rt);
+rt += 50;
+realImu.processMotionSample({ ax: 0, ay: 0, az: 0, gx: 0, gy: 1.0, gz: 9.76, rotAlpha: 0, rotBeta: 0, rotGamma: 0 }, rt);
+assert.deepStrictEqual(rEv, ["hadoken"], `Flat-palm forward push must fire hadoken, got: ${rEv.join(",")}`);
+
+// 12f. Upward lift: superReady=false -> "jump"; superReady=true -> "super"!
+rEv.length = 0;
+rt += 300;
+for (let i = 0; i < 10; i++) {
+  rt += 16;
+  realImu.processOrientationSample({ beta: 45, gamma: 0, angle: 0 }, rt);
+  realImu.processMotionSample({ ax: 0, ay: 0, az: 0, gx: 0, gy: 9.81, gz: 0, rotAlpha: 0, rotBeta: 0, rotGamma: 0 }, rt);
+}
+realImu.setSuperReady(false);
+rt += 16;
+realImu.processMotionSample({ ax: 0, ay: 15.0, az: 0, gx: 0, gy: 24.8, gz: 0, rotAlpha: 0, rotBeta: 0, rotGamma: 0 }, rt);
+rt += 50;
+realImu.processMotionSample({ ax: 0, ay: 0, az: 0, gx: 0, gy: 9.81, gz: 0, rotAlpha: 0, rotBeta: 0, rotGamma: 0 }, rt);
+assert.deepStrictEqual(rEv, ["jump"], `Upward lift when gauge < 100% must fire jump, got: ${rEv.join(",")}`);
+
+rEv.length = 0;
+rt += 320;
+realImu.setSuperReady(true);
+realImu.processMotionSample({ ax: 0, ay: 16.5, az: 0, gx: 0, gy: 26.3, gz: 0, rotAlpha: 0, rotBeta: 0, rotGamma: 0 }, rt);
+rt += 50;
+realImu.processMotionSample({ ax: 0, ay: 0, az: 0, gx: 0, gy: 9.81, gz: 0, rotAlpha: 0, rotBeta: 0, rotGamma: 0 }, rt);
+assert.deepStrictEqual(rEv, ["super"], `Sky uppercut when superReady=true must fire super, got: ${rEv.join(",")}`);
+console.log("   OK (Real Fighting Mode: Auto-Guard ON/OFF, Straight Jab, Hook, Flat-Palm Hadoken, Jump & Sky Super all verified!)");
 
 console.log("ALL VERIFICATION CHECKS PASSED!");

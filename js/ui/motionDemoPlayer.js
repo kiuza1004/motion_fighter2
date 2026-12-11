@@ -43,6 +43,15 @@ const DEMO_META = {
     super:   { title: "필살기 — 게이지 100% 🔥 버튼 탭!",     tip: "SUPER 100% 황금 발광 시 오른쪽 상단 🔥 버튼을 탭!",      color: "#ffd32a" },
     dodge:   { title: "좌/우 회피 — 폰 좌·우 기울기 (±24°)",  tip: "스마트폰을 왼쪽·오른쪽으로 기울였다가 중앙 복귀!",       color: "#a29bfe" },
     jump:    { title: "점프 — 스마트폰 위로 휙 들기!",        tip: "폰을 쥔 손을 수직 위쪽으로 가볍게 휙 들어올리세요!",     color: "#18dcff" }
+  },
+  phoneReal: {
+    jab:     { title: "약공격 — 앞으로 직선 잽!",             tip: "폰을 주먹처럼 쥐고 정면으로 똑바로 톡! 찌르세요",        color: "#2ed573" },
+    kick:    { title: "강공격 — 옆으로 파워 훅 스윙!",        tip: "손목·팔을 옆으로 크게 휘둘러 훅 강타! (반동 차단)",      color: "#ffa502" },
+    hadoken: { title: "특수기 — 폰 수평 장풍 밀기!",          tip: "폰을 수평(손바닥 폼)으로 눕혀 앞으로 쭉 밀어내세요!",    color: "#00d2d3" },
+    guard:   { title: "가드 — 얼굴 앞 수직 복싱 가드!",       tip: "버튼 없이 폰을 얼굴 앞에 수직 세우면 자동 가드 유지!",   color: "#70a1ff" },
+    super:   { title: "초필살 — 하늘로 번쩍 어퍼 만세!",      tip: "SUPER 100% 시 주먹 쥔 폰을 하늘로 번쩍 치켜올리세요!",   color: "#ffd32a" },
+    dodge:   { title: "좌/우 회피 — 상체·주먹 위빙 스웨이",   tip: "주먹 쥔 폰을 좌·우로 휙 기울였다 중앙 복귀!",            color: "#a29bfe" },
+    jump:    { title: "점프 — 수직 위로 휙 들기 / 홉!",       tip: "폰을 수직 위로 가볍게 휙 들거나 제자리 살짝 점프!",      color: "#18dcff" }
   }
 };
 
@@ -171,6 +180,8 @@ export class MotionDemoPlayer {
       this._drawHandDemo(ctx, w, h, k, phase, meta.color);
     } else if (this.preset === "phone") {
       this._drawPhoneDemo(ctx, w, h, k, phase, meta.color);
+    } else if (this.preset === "phoneReal") {
+      this._drawPhoneRealDemo(ctx, w, h, k, phase, meta.color);
     } else if (this.preset === "upper") {
       this._drawBodyDemo(ctx, w, h, k, phase, meta.color, false);
     } else {
@@ -706,6 +717,196 @@ export class MotionDemoPlayer {
       ctx.font = "800 11px sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(callout, cx, 48);
+    }
+
+    ctx.restore();
+  }
+
+  /* ==================== 5. REAL FIGHTING MOTION MIMICRY DEMO (1 PHONE IN FIST) ==================== */
+  _drawPhoneRealDemo(ctx, w, h, k, phase, accent) {
+    ctx.save();
+    const baseCx = w * 0.38;
+    const baseCy = h * 0.56;
+    let bodyX = baseCx;
+    let bodyY = baseCy;
+    let fistX = baseCx + 42;
+    let fistY = baseCy - 18;
+    let phoneRot = 0.35; // relaxed 45-degree fist grip
+    let phoneFlat = false;
+    let callout = "";
+
+    if (this.action === "jab") {
+      // Boxing straight jab directly forward!
+      fistX = baseCx + lerp(36, 118, k);
+      fistY = baseCy - lerp(18, 26, k);
+      phoneRot = lerp(0.32, 0.12, k);
+      callout = k > 0.5 ? "👊 앞으로 직선 잽!" : "주먹 쥐고 정면 펀치";
+    } else if (this.action === "kick") {
+      // Wide rotational hook arc across chest!
+      const ang = lerp(-1.1, 1.05, k);
+      fistX = baseCx + 48 + Math.sin(ang) * 70;
+      fistY = baseCy - 24 - Math.cos(ang) * 28;
+      phoneRot = ang * 0.78;
+      callout = k > 0.5 ? "🥊 옆으로 크게 파워 훅!" : "팔·손목 회전 스윙";
+    } else if (this.action === "hadoken") {
+      // Phone laid flat/horizontal like palm-push Hadoken!
+      phoneFlat = true;
+      fistX = baseCx + lerp(30, 108, k);
+      fistY = baseCy - 16;
+      phoneRot = 1.52; // horizontal flat palm!
+      callout = k > 0.5 ? "🌀 수평으로 장풍 밀기!" : "폰을 평평하게 눕혀 밀기";
+    } else if (this.action === "guard") {
+      // Raise phone upright vertically right in front of face -> Auto-Guard ON!
+      fistX = baseCx + lerp(44, 34, k);
+      fistY = baseCy - lerp(8, 42, k);
+      phoneRot = lerp(0.55, 0.0, k); // vertical upright!
+      callout = k > 0.45 ? "🛡 수직 세우기 → 자동 가드 ON!" : "주먹을 얼굴 앞으로 세우기";
+    } else if (this.action === "super") {
+      // Sky uppercut thrust straight up!
+      fistX = baseCx + lerp(42, 52, k);
+      fistY = baseCy - lerp(10, 74, k);
+      phoneRot = lerp(0.28, -0.08, k);
+      callout = k > 0.45 ? "🔥 하늘로 어퍼 만세! (초필살)" : "게이지 100% 시 위로 번쩍!";
+    } else if (this.action === "dodge") {
+      // Weaving sway left & right!
+      const sw = Math.sin(phase * Math.PI * 2);
+      bodyX = w * 0.5 + sw * 34;
+      fistX = bodyX + sw * 22;
+      fistY = baseCy - 22;
+      phoneRot = sw * 0.55;
+      callout = sw < -0.35 ? "⬅ 좌 위빙 회피!" : sw > 0.35 ? "➡ 우 위빙 회피!" : "중앙 영점";
+    } else if (this.action === "jump") {
+      // Whole body & fist crisp vertical hop!
+      bodyY = baseCy - lerp(0, 28, k);
+      fistX = baseCx + 42;
+      fistY = bodyY - lerp(14, 52, k);
+      phoneRot = 0.12;
+      callout = k > 0.5 ? "⬆ 수직 위로 휙! 점프" : "위로 들기 / 살짝 점프";
+    }
+
+    // Stylized silhouette fighter torso & head (left/center) so posture is 100% obvious!
+    const shX = bodyX;
+    const shY = bodyY - 22;
+    const headY = bodyY - 46;
+
+    // Dodge center guide line
+    if (this.action === "dodge") {
+      ctx.strokeStyle = "rgba(46, 213, 115, 0.5)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(w * 0.5, 42); ctx.lineTo(w * 0.5, h - 46); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Torso
+    ctx.fillStyle = "rgba(112, 161, 255, 0.22)";
+    ctx.strokeStyle = "#cbd5f5";
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(bodyX - 18, shY, 36, 52, 10) : ctx.rect(bodyX - 18, shY, 36, 52);
+    ctx.fill();
+    ctx.stroke();
+
+    // Head
+    ctx.fillStyle = "#f5f7ff";
+    ctx.beginPath();
+    ctx.arc(bodyX, headY, 13, 0, Math.PI * 2);
+    ctx.fill();
+    // Visor / eyes facing right toward TV opponent
+    ctx.fillStyle = "#0b1224";
+    ctx.fillRect(bodyX + 3, headY - 3, 8, 4);
+
+    // Arm connecting shoulder -> elbow -> fist holding phone
+    const elX = (shX + fistX) * 0.5 - 6;
+    const elY = Math.max(shY + 14, (shY + fistY) * 0.5 + 14);
+    ctx.strokeStyle = k > 0.35 ? accent : "#e2e8f0";
+    ctx.lineWidth = 7;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(shX + 4, shY + 8);
+    ctx.lineTo(elX, elY);
+    ctx.lineTo(fistX, fistY);
+    ctx.stroke();
+
+    // Motion FX per real fighting action
+    if (this.action === "jab" && k > 0.35) {
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(shX + 36, fistY); ctx.lineTo(fistX + 26, fistY); ctx.stroke();
+      this._drawArrowHead(ctx, fistX + 30, fistY, 0, accent, 10);
+    } else if (this.action === "kick" && k > 0.2) {
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 5.5;
+      ctx.globalAlpha = 0.65;
+      ctx.beginPath();
+      ctx.arc(baseCx + 48, baseCy - 18, 66, Math.PI * 1.12, lerp(Math.PI * 1.18, Math.PI * 1.92, k));
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    } else if (this.action === "hadoken" && k > 0.3) {
+      ctx.fillStyle = "rgba(0, 245, 255, 0.35)";
+      ctx.strokeStyle = "#00f5ff";
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(fistX + 32 + k * 24, fistY, 12 + k * 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (this.action === "guard" && k > 0.45) {
+      ctx.strokeStyle = "#70a1ff";
+      ctx.fillStyle = "rgba(30, 144, 255, 0.22)";
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(fistX + 18, fistY + 6, 40, -Math.PI * 0.45, Math.PI * 0.45);
+      ctx.stroke();
+      ctx.fillRect(fistX + 14, fistY - 34, 8, 72);
+    } else if (this.action === "super" && k > 0.35) {
+      ctx.strokeStyle = "#ffd32a";
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + phase * 1.6;
+        ctx.beginPath();
+        ctx.moveTo(fistX + Math.cos(a) * 18, fistY + Math.sin(a) * 18);
+        ctx.lineTo(fistX + Math.cos(a) * (34 + k * 14), fistY + Math.sin(a) * (34 + k * 14));
+        ctx.stroke();
+      }
+    } else if (this.action === "jump" && k > 0.2) {
+      ctx.strokeStyle = "#18dcff";
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(fistX + 30, baseCy + 10); ctx.lineTo(fistX + 30, fistY - 12); ctx.stroke();
+      this._drawArrowHead(ctx, fistX + 30, fistY - 14, -Math.PI / 2, "#ffd32a", 9);
+    }
+
+    // Smartphone gripped tightly in fist!
+    ctx.save();
+    ctx.translate(fistX, fistY);
+    ctx.rotate(phoneRot);
+    const pw = 18, ph = 42;
+    ctx.fillStyle = "#10172c";
+    ctx.strokeStyle = k > 0.35 ? accent : "#70a1ff";
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(-pw / 2, -ph / 2, pw, ph, 5) : ctx.rect(-pw / 2, -ph / 2, pw, ph);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = phoneFlat ? "rgba(0, 245, 255, 0.55)" : (k > 0.4 ? accent : "rgba(112, 161, 255, 0.45)");
+    ctx.fillRect(-pw / 2 + 3, -ph / 2 + 5, pw - 6, ph - 10);
+    // Fist knuckles gripping center of phone
+    ctx.fillStyle = "#ffd8b1";
+    ctx.strokeStyle = "#b98462";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 2, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    if (callout) {
+      ctx.fillStyle = "rgba(9, 14, 28, 0.85)";
+      ctx.fillRect(w * 0.5 - 98, 34, 196, 20);
+      ctx.fillStyle = accent;
+      ctx.font = "800 11px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(callout, w * 0.5, 48);
     }
 
     ctx.restore();

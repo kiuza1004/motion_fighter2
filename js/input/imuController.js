@@ -7,14 +7,14 @@
  */
 
 const ACTION_KR = {
-  jab: "👊 스냅 펀치 (약공격)",
-  kick: "🦵 파워 스윙 (강공격)",
-  hadoken: "🌀 특수기",
-  super: "🔥 초필살기",
-  jump: "⬆ 위로 들기 (점프)",
-  dodgeLeft: "⬅ 왼쪽 기울기 (좌 회피)",
-  dodgeRight: "➡ 오른쪽 기울기 (우 회피)",
-  guard: "🛡 가드 중"
+  jab: "👊 직선 잽 (약공격)",
+  kick: "🥊 파워 훅 (강공격)",
+  hadoken: "🌀 장풍 밀기 (특수기)",
+  super: "🔥 하늘 초필살기!",
+  jump: "⬆ 점프!",
+  dodgeLeft: "⬅ 좌 위빙 회피",
+  dodgeRight: "➡ 우 위빙 회피",
+  guard: "🛡 오토 가드 중"
 };
 
 function wrapAngleDelta(deg) {
@@ -28,6 +28,8 @@ export class ImuController {
   constructor() {
     this.active = false;
     this.sensorEnabled = true;
+    this.style = "snap"; // "snap" (간편 스냅+버튼) | "real" (🥊 리얼 격투 모션 모방)
+    this.superReady = false; // Synced from TV (true when superGauge >= 100 or testing super)
     this.permissionState = "unknown"; // unknown | granted | denied | unsupported
     this.hasMotionData = false;
     this.hasOrientData = false;
@@ -38,18 +40,26 @@ export class ImuController {
     // Adaptive gravity vector (proper acceleration at rest points World-UP)
     this.grav = { x: 0, y: 9.81, z: 0, ready: false };
 
-    // Neutral orientation baseline for tilt-dodge
+    // Neutral orientation baseline for tilt-dodge & real boxing posture
     this.baseRoll = null;
     this.basePitch = null;
+    this.livePitch = 45;
+    this.liveFlatScore = 0; // |u_z| (1.0 = phone flat/horizontal for palm hadoken)
     this.calibSamples = [];
     this.CALIB_NEEDED = 6;
+
+    // Real-mode Auto-Guard (raise fist vertically in front of face)
+    this.autoGuardActive = false;
+    this._guardCandidateSinceMs = 0;
+    this.AUTO_GUARD_HOLD_MS = 140;
 
     // Live telemetry for UI meter
     this.liveMag = 0;
     this.liveGyro = 0;
     this.liveRelRoll = 0;
     this.liveUpAcc = 0;
-    this.lastActionLabel = "대기 중 — 폰을 가볍게 움직여보세요";
+    this.livePosture = "ready"; // ready | guard | flatPalm | superReady
+    this.lastActionLabel = "대기 중 — 폰을 쥐고 격투 자세를 취하세요";
 
     // Peak-capture & anti-backswing state
     this.PEAK_WINDOW_MS = 46;
@@ -63,6 +73,7 @@ export class ImuController {
     this._resetDetectors();
 
     this.onAction = null;       // (action, meta) => void
+    this.onAutoGuard = null;    // (active: boolean) => void
     this.onTelemetry = null;    // (info) => void
     this.onStatusChange = null; // (msg, isError) => void
 
@@ -77,21 +88,52 @@ export class ImuController {
     this._peakUp = 0;
     this._peakHoriz = 0;
     this._peakGyro = 0;
+    this._peakFlatScore = 0;
     this._lockoutUntilMs = 0;
     this._tiltSuppressUntilMs = 0;
     this._tiltArmed = true;
     this._lastDodgeMs = -9999;
+    this._guardCandidateSinceMs = 0;
+    this._setAutoGuard(false);
+  }
+
+  setStyle(style) {
+    this.style = style === "real" ? "real" : "snap";
+    this._guardCandidateSinceMs = 0;
+    if (this.style !== "real") {
+      this._setAutoGuard(false);
+    }
+    this._emitTelemetry();
+  }
+
+  setSuperReady(ready) {
+    this.superReady = !!ready;
+    this._emitTelemetry();
+  }
+
+  _setAutoGuard(next) {
+    const flag = !!next;
+    if (this.autoGuardActive === flag) return;
+    this.autoGuardActive = flag;
+    if (flag) {
+      this.lastActionLabel = "🛡 복싱 오토 가드 ON!";
+      this.vibrate("guard");
+    }
+    this.onAutoGuard?.(flag);
   }
 
   getThresholds() {
     // Higher sensitivity => lower thresholds
     const inv = 1 / Math.max(0.55, Math.min(1.6, this.sensitivity));
     return {
-      jabAcc: 10.5 * inv,       // m/s² crisp wrist snap
-      kickAcc: 19.5 * inv,      // m/s² strong swing
-      jumpUpAcc: 12.2 * inv,    // m/s² upward flick
-      gyroJab: 245 * inv,       // deg/s wrist twist/snap
-      gyroKick: 450 * inv,      // deg/s fast wide slash
+      jabAcc: 10.5 * inv,       // m/s² crisp straight jab / wrist snap
+      kickAcc: 19.5 * inv,      // m/s² heavy power swing
+      hadokenAcc: 11.0 * inv,   // m/s² flat-palm forward hadoken push
+      jumpUpAcc: 12.2 * inv,    // m/s² upward vertical lift / hop
+      superUpAcc: 13.5 * inv,   // m/s² sky-uppercut super when gauge=100%
+      gyroJab: 245 * inv,       // deg/s wrist twist/snap (snap mode)
+      gyroHook: 315 * inv,      // deg/s rotational boxing hook (real mode)
+      gyroKick: 450 * inv,      // deg/s fast wide slash (snap mode)
       tiltDeg: Math.max(15, Math.min(36, Math.round(24 * inv)))
     };
   }
@@ -290,14 +332,53 @@ export class ImuController {
     const upAcc = lx * ux + ly * uy + lz * uz;
     const horizAcc = Math.sqrt(Math.max(0, mag * mag - upAcc * upAcc));
 
+    // Flat-palm score (|uz| ~ 1 when phone is held flat/horizontal for Hadoken push!)
+    // Upright score (|uy| ~ 1 when fist/phone is raised vertically in front of face for Auto-Guard!)
+    const flatScore = this.grav.ready ? Math.abs(uz) : (Math.abs(this.livePitch) < 35 ? 0.88 : 0.25);
+    const uprightScore = this.grav.ready ? Math.abs(uy) : (this.livePitch >= 66 ? 0.92 : 0.5);
+
     this.liveMag = mag;
     this.liveGyro = gyroMag;
     this.liveUpAcc = upAcc;
+    this.liveFlatScore = flatScore;
 
     if (!this.sensorEnabled || this.guardLocked) {
       this._peakOpen = false;
+      this._guardCandidateSinceMs = 0;
+      if (!this.sensorEnabled) this._setAutoGuard(false);
       this._emitTelemetry();
       return null;
+    }
+
+    const th = this.getThresholds();
+
+    // Real Fighting Mode: Live posture evaluation & Auto-Guard (raise fist upright in front of face!)
+    if (this.style === "real") {
+      const pitchRaised = this.basePitch !== null
+        ? (this.livePitch >= 66 && this.livePitch <= 122 && (this.livePitch - this.basePitch >= 15 || this.basePitch < 54))
+        : (uprightScore >= 0.89 && this.livePitch >= 68);
+      const isCalm = mag < 5.8 && gyroMag < 105 && nowMs >= this._lockoutUntilMs;
+
+      if (pitchRaised && isCalm) {
+        if (this._guardCandidateSinceMs === 0) this._guardCandidateSinceMs = nowMs;
+        if (nowMs - this._guardCandidateSinceMs >= this.AUTO_GUARD_HOLD_MS) {
+          this._setAutoGuard(true);
+        }
+      } else {
+        this._guardCandidateSinceMs = 0;
+        // Release auto-guard cleanly when hand drops OR immediately when launching an attack!
+        const droppedHand = !pitchRaised && (this.basePitch !== null ? this.livePitch < 58 : uprightScore < 0.78);
+        const launchingAttack = mag >= th.jabAcc * 0.92 || gyroMag >= th.gyroHook * 0.85 || upAcc >= th.jumpUpAcc * 0.92;
+        if (this.autoGuardActive && (droppedHand || launchingAttack)) {
+          this._setAutoGuard(false);
+        }
+      }
+
+      this.livePosture = this.autoGuardActive
+        ? "guard"
+        : (this.superReady ? "superReady" : (flatScore >= 0.72 && uprightScore < 0.68 ? "flatPalm" : "ready"));
+    } else {
+      this.livePosture = this.superReady ? "superReady" : "ready";
     }
 
     // Anti-backswing refractory lockout
@@ -306,11 +387,12 @@ export class ImuController {
       return null;
     }
 
-    const th = this.getThresholds();
     let firedAction = null;
 
-    // 3. Peak-Capture Window (46ms): avoids firing `jab` prematurely at the start of a strong `kick` or `jump`!
-    const crossedTrigger = mag >= th.jabAcc || gyroMag >= th.gyroJab || upAcc >= th.jumpUpAcc;
+    // 3. Peak-Capture Window (46ms): avoids firing `jab` prematurely at the start of a strong `kick`/`hook`/`jump`!
+    const crossedTrigger = this.style === "real"
+      ? (mag >= th.jabAcc || gyroMag >= th.gyroHook || upAcc >= th.jumpUpAcc)
+      : (mag >= th.jabAcc || gyroMag >= th.gyroJab || upAcc >= th.jumpUpAcc);
     if (!this._peakOpen && crossedTrigger) {
       this._peakOpen = true;
       this._peakStartMs = nowMs;
@@ -318,24 +400,28 @@ export class ImuController {
       this._peakUp = upAcc;
       this._peakHoriz = horizAcc;
       this._peakGyro = gyroMag;
+      this._peakFlatScore = flatScore;
     } else if (this._peakOpen) {
       if (mag > this._peakMag) this._peakMag = mag;
       if (upAcc > this._peakUp) this._peakUp = upAcc;
       if (horizAcc > this._peakHoriz) this._peakHoriz = horizAcc;
       if (gyroMag > this._peakGyro) this._peakGyro = gyroMag;
+      if (flatScore > this._peakFlatScore) this._peakFlatScore = flatScore;
     }
 
     if (this._peakOpen) {
       const elapsed = nowMs - this._peakStartMs;
-      const immediateHeavy = this._peakMag >= th.kickAcc * 1.15 && this._peakUp < this._peakHoriz;
+      const immediateHeavy = this.style === "snap" && this._peakMag >= th.kickAcc * 1.15 && this._peakUp < this._peakHoriz;
       if (elapsed >= this.PEAK_WINDOW_MS || immediateHeavy) {
         firedAction = this._classifyPeak(th);
         this._peakOpen = false;
         if (firedAction) {
+          if (this.autoGuardActive) this._setAutoGuard(false);
           this._lockoutUntilMs = nowMs + this.LOCKOUT_MS;
           this._tiltSuppressUntilMs = nowMs + this.TILT_SUPPRESS_AFTER_SWING_MS;
           this._fire(firedAction, {
             source: "imu",
+            style: this.style,
             peakMag: Number(this._peakMag.toFixed(1)),
             peakGyro: Math.round(this._peakGyro)
           });
@@ -352,15 +438,37 @@ export class ImuController {
     if (this.specialModifier) {
       return "hadoken";
     }
-    // 1. Clear upward flick -> Jump
+
+    if (this.style === "real") {
+      // 1. Upward thrust: Sky Uppercut SUPER (when gauge=100%!) OR Vertical Jump
+      if (this._peakUp >= th.jumpUpAcc && this._peakUp > this._peakHoriz * 1.12) {
+        if (this.superReady && this._peakUp >= th.superUpAcc) {
+          return "super";
+        }
+        return "jump";
+      }
+      // 2. Wide rotational boxing hook / heavy slash -> Heavy Kick
+      if (this._peakGyro >= th.gyroHook || this._peakMag >= th.kickAcc) {
+        return "kick";
+      }
+      // 3. Flat-palm horizontal forward push -> Hadoken Special!
+      if (this._peakFlatScore >= 0.72 && this._peakHoriz >= th.hadokenAcc && this._peakGyro < th.gyroHook * 0.85) {
+        return "hadoken";
+      }
+      // 4. Crisp straight boxing jab -> Fast Jab
+      if (this._peakMag >= th.jabAcc) {
+        return "jab";
+      }
+      return null;
+    }
+
+    // Legacy "snap" style (간편 손목 스냅 + 엄지 버튼)
     if (this._peakUp >= th.jumpUpAcc && this._peakUp > this._peakHoriz * 1.12) {
       return "jump";
     }
-    // 2. Strong swing / fast wrist slash -> Heavy Kick
     if (this._peakMag >= th.kickAcc || this._peakGyro >= th.gyroKick) {
       return "kick";
     }
-    // 3. Crisp quick punch / wrist snap -> Fast Jab
     if (this._peakMag >= th.jabAcc || this._peakGyro >= th.gyroJab) {
       return "jab";
     }
@@ -383,12 +491,16 @@ export class ImuController {
       pitch = gamma;
     }
 
+    this.livePitch = pitch;
+
     if (this.baseRoll === null) {
       this.calibSamples.push({ roll, pitch });
       if (this.calibSamples.length >= this.CALIB_NEEDED) {
         this.baseRoll = this.calibSamples.reduce((s, p) => s + p.roll, 0) / this.calibSamples.length;
         this.basePitch = this.calibSamples.reduce((s, p) => s + p.pitch, 0) / this.calibSamples.length;
-        this.lastActionLabel = "🟢 영점 완료 — 손목 스냅·기울기로 조작!";
+        this.lastActionLabel = this.style === "real"
+          ? "🟢 영점 완료 — 잽·훅·장풍·가드(세우기)로 싸우세요!"
+          : "🟢 영점 완료 — 손목 스냅·기울기로 조작!";
       }
       this.liveRelRoll = 0;
       this._emitTelemetry();
@@ -477,6 +589,10 @@ export class ImuController {
       calibrated: this.baseRoll !== null,
       sensorEnabled: this.sensorEnabled,
       guardLocked: this.guardLocked,
+      autoGuardActive: this.autoGuardActive,
+      style: this.style,
+      posture: this.livePosture,
+      superReady: this.superReady,
       label: this.lastActionLabel
     });
   }
