@@ -1,7 +1,7 @@
 {
   "name": "motion-fighter-2",
-  "version": "6.0.0",
-  "description": "Motion Fighter 2 — 6 Characters, 4 Stages, Hand/Upper/Full-Body Pose Capture, 2-4P WebRTC Multiplayer",
+  "version": "6.1.0",
+  "description": "Motion Fighter 2 — 9 Arcade Fighters, 45 Combos, Hand/Upper/Full-Body Pose Capture, TV Link & Smartphone IMU Controller, 2-4P WebRTC Multiplayer",
   "type": "module",
   "scripts": {
     "start": "node -e \"import('http').then(({default:h})=>import('fs').then(({default:f})=>import('path').then(({default:p})=>{const m={'.html':'text/html;charset=utf-8','.js':'application/javascript;charset=utf-8','.css':'text/css;charset=utf-8','.json':'application/json','.png':'image/png','.svg':'image/svg+xml'};h.createServer((q,r)=>{const u=q.url.split('?')[0];const fp=p.join(process.cwd(),u==='/'?'index.html':u);f.readFile(fp,(e,d)=>{if(e){r.writeHead(404);r.end('Not Found');return;}r.writeHead(200,{'Content-Type':m[p.extname(fp)]||'application/octet-stream'});r.end(d);});}).listen(8080,()=>console.log('Motion Fighter 2 running at http://localhost:8080'));})))\"",

@@ -6,8 +6,8 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <title>MOTION FIGHTER 2 (v6.0.0) — 9종 아케이드 스프라이트 캐릭터 · 45종 연계 필살기 · BGM 주크박스</title>
-  <link rel="stylesheet" href="./styles/main.css?v=6.0.0" />
+  <title>MOTION FIGHTER 2 (v6.1.0) — 9종 캐릭터 · TV 연결 & 스마트폰 모션 컨트롤러</title>
+  <link rel="stylesheet" href="./styles/main.css?v=6.1.0" />
   <!-- PeerJS 1.5.4 (무료 공용 WebRTC P2P 시그널링, 하위 호환성 우수) -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
 </head>
@@ -16,7 +16,7 @@
   <!-- ==================== 1. MAIN TITLE SCREEN ==================== -->
   <section id="title-screen" class="screen active">
     <div class="title-card">
-      <span class="logo-badge">MOTION FIGHTER 2 · v6.0.0 · 9종 아케이드 캐릭터 · 45종 연계 필살기 · BGM 주크박스</span>
+      <span class="logo-badge">MOTION FIGHTER 2 · v6.1.0 · TV 연결 & 스마트폰 모션 컨트롤러 · 9종 캐릭터</span>
       <h1 class="game-title">MOTION FIGHTER 2</h1>
       <p class="game-subtitle">
         9종 아케이드 픽셀아트 파이터(엘레나·하루카·발키리아·제피르·잭·오데트·포우·건우·타이거킹)의<br />
@@ -57,6 +57,8 @@
 
       <div class="title-actions">
         <button id="btn-open-select" class="btn-primary">🔥 싱글 대전 (캐릭터·스테이지 선택)</button>
+        <button id="btn-open-tv" class="btn-tv">📺 TV 연결 · 스마트폰 움직임 컨트롤러</button>
+        <div id="title-tv-badge" class="tv-mini-badge hidden">📺 TV 연결 대기 중</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
           <button id="btn-open-training" class="btn-secondary">🥊 혼자 연습장</button>
           <button id="btn-open-lobby" class="btn-multi">🌐 2~4인 멀티·관전</button>
@@ -372,6 +374,8 @@
           <button class="hud-mode-btn" data-preset="full">2.0m</button>
         </div>
         <div class="hud-right-tools">
+          <button id="btn-hud-tv" class="btn-ghost" title="TV 연결 · 스마트폰 컨트롤러 설정">📺 TV</button>
+          <button id="btn-fullscreen" class="btn-ghost" title="TV 전체화면 전환">⛶</button>
           <button id="btn-record-toggle" class="btn-ghost rec-btn" title="경기 동영상 녹화 시작/중지">⏺ 녹화</button>
           <button id="btn-speed-toggle" class="btn-ghost" title="전투 속도 전환 (1.0x / 1.25x / 1.5x)">⚡1.25x</button>
           <button id="btn-cam-zoom-toggle" class="btn-ghost active-toggle" title="격투 클로즈업 카메라 ON/OFF">🎥 줌</button>
@@ -424,6 +428,14 @@
 
     <!-- Dedicated Non-Overlapping Status Dock ABOVE Arena (Never covers fighting canvas!) -->
     <div class="arena-top-dock" id="arena-top-dock">
+      <div class="tv-live-banner hidden" id="tv-live-banner">
+        <span id="tv-live-banner-text">📺 TV 모드 [----] · 스마트폰 컨트롤러 연결됨</span>
+        <div style="display:flex;gap:5px;">
+          <button id="btn-tv-banner-fs" class="btn-ghost">⛶ 전체화면</button>
+          <button id="btn-tv-banner-setup" class="btn-ghost">⚙ TV 설정</button>
+        </div>
+      </div>
+
       <div class="spectator-banner hidden" id="spectator-banner">
         <span>👁️ <strong>관전 모드</strong> — 실시간 중계 시청 중</span>
         <button id="btn-spectator-leave" class="btn-ghost">나가기</button>
@@ -585,6 +597,12 @@
           2) 자리를 옮겼다면 상단 <strong>📐 영점</strong> 버튼을 한 번 누르세요.<br/>
           3) <strong>🎯 모션 인식 테스트</strong> 화면의 <strong>자동 순차 시범 영상</strong>을 보며 7개 동작을 한 번씩 익히면 실전에서 완벽하게 작동합니다.
         </div>
+        <div class="guide-tip" style="margin-top:10px;border-color:rgba(162,155,254,0.5);background:rgba(108,92,231,0.14);">
+          <strong>📺 TV 연결 + 📱 스마트폰 움직임 컨트롤러 (Joy-Con 스타일 · 초정밀 저지연)</strong><br/>
+          • TV/노트북에서 <code>📺 TV 연결 · 스마트폰 움직임 컨트롤러</code> → <code>📺 TV 연결 대기 시작</code>을 누르고, 스마트폰으로 <strong>QR 스캔</strong> 또는 <strong>4자리 코드 입력</strong>으로 연결합니다.<br/>
+          • <strong>조작법</strong>: 가벼운 손목 스냅(약공격) / 강한 스윙(강공격) / 폰 위로 들기(점프) / 폰 좌·우 기울기(회피) / 하단 대형 패드 꾹 누르기(정밀 가드 · 누르는 중 센서 잠금) / 상단 큰 버튼(특수기·초필살기).<br/>
+          • TV 1대에 스마트폰을 <strong>최대 4대</strong>까지 연결해 거실 1:1 / 4인 난투 / 2:2 팀전도 즐길 수 있습니다!
+        </div>
       </div>
 
       <div class="guide-panel" data-gpanel="multi">
@@ -605,6 +623,256 @@
           <li><strong>다시보기 & 지인 공유</strong>: 경기가 끝나면 결과 창에 <strong>녹화된 경기 영상 재생기</strong>가 바로 나타납니다. <code>💾 영상 저장</code>으로 파일 다운로드하거나, 모바일에서는 <code>📤 지인에게 공유</code> 버튼으로 카카오톡·메신저에 바로 전송할 수 있습니다.</li>
           <li><strong>🥊 혼자 연습장 (트레이닝 모드)</strong>: 시간 무제한 + 체력 자동 회복 환경에서 <strong>상대 행동(가만히 / 가드 / 공격연습)</strong>과 <strong>⚡ 기 무한</strong>을 자유롭게 조절하며 콤보·저스트 가드·모션캡처를 마음껏 연습할 수 있습니다.</li>
         </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 7. TV LINK & SMARTPHONE CONTROLLER HUB ==================== -->
+  <section id="tv-screen" class="screen">
+    <header class="top-nav-header">
+      <button id="btn-tv-back" class="btn-ghost">🏠 메인</button>
+      <h2>📺 TV 연결 · 스마트폰 컨트롤러</h2>
+      <span id="tv-role-badge" style="font-size:0.74rem;font-weight:800;color:#7bed9f;">대기</span>
+    </header>
+
+    <div class="tv-body">
+      <div class="mode-tabs mode-tabs-2" id="tv-role-tabs">
+        <button class="mode-tab active" data-tvtab="host">📺 이 화면을 TV 메인으로</button>
+        <button class="mode-tab" data-tvtab="controller">📱 내 폰을 모션 컨트롤러로</button>
+      </div>
+
+      <div class="lobby-status" id="tv-status-msg">
+        TV(또는 TV에 연결된 노트북)에서 연결 코드를 열고, 스마트폰으로 QR 스캔 또는 코드를 입력해 무선 모션 컨트롤러로 플레이하세요!
+      </div>
+
+      <!-- 7A. TV HOST PANEL -->
+      <div class="tv-panel active" id="tv-host-panel">
+        <div class="lobby-panel" id="tv-host-entry">
+          <div class="tv-guide-banner">
+            <strong>📺 TV 화면 설정 안내</strong>
+            <span>노트북↔TV HDMI 연결 또는 TV 브라우저에서 시작하세요. 스마트폰 1~4대를 무선 연결해 1:1(CPU/2인)·4인 난투·2:2 팀전을 초저지연으로 즐길 수 있습니다.</span>
+          </div>
+          <div class="lobby-row">
+            <select id="tv-host-transport" class="slot-select" style="flex:1;">
+              <option value="webrtc">🌐 인터넷 WebRTC P2P (TV·스마트폰)</option>
+              <option value="local">💻 같은 PC 탭 테스트 (로컬 검증)</option>
+            </select>
+            <select id="tv-host-mode" class="slot-select" style="flex:1;">
+              <option value="1v1">⚔️ 1:1 대전 (폰 1~2대)</option>
+              <option value="ffa">🔥 3~4인 거실 난투</option>
+              <option value="2v2">🤝 2:2 거실 팀전</option>
+              <option value="training">🥊 TV 혼자 연습장</option>
+            </select>
+          </div>
+          <div class="lobby-row">
+            <select id="tv-host-stage" class="slot-select" style="flex:1;">
+              <option value="dojo">🏯 스테이지: 석양의 무술 도장</option>
+              <option value="ring">🥊 스테이지: 챔피언 복싱 링</option>
+              <option value="sanctum">🔮 스테이지: 고대 마법 신전</option>
+              <option value="savanna">🌅 스테이지: 대자연 사바나 절벽</option>
+            </select>
+          </div>
+          <button id="btn-tv-start-host" class="btn-primary">📺 TV 연결 대기 시작 (코드 · QR 생성)</button>
+        </div>
+
+        <div class="lobby-panel hidden" id="tv-host-active">
+          <div class="tv-pair-card">
+            <div class="tv-qr-wrap">
+              <canvas id="tv-qr-canvas" width="200" height="200"></canvas>
+              <div class="tv-qr-caption">스마트폰 카메라로 QR 스캔</div>
+            </div>
+            <div class="tv-code-info">
+              <div style="font-size:0.74rem;color:#c5cde8;font-weight:700;">TV 연결 코드 (4자리)</div>
+              <div class="tv-code-big" id="tv-code-display">----</div>
+              <div class="tv-code-sub">스마트폰에서 QR을 스캔하거나 <strong>TV 연결 → 폰 컨트롤러</strong>에서 코드를 입력하세요.</div>
+              <div class="tv-pair-actions">
+                <button id="btn-tv-copy-link" class="btn-secondary">📋 연결 링크 복사</button>
+                <button id="btn-tv-fullscreen" class="btn-secondary">⛶ TV 전체화면</button>
+                <button id="btn-tv-stop-host" class="btn-ghost">연결 종료</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="lobby-row">
+            <select id="tv-active-mode" class="slot-select" style="flex:1;">
+              <option value="1v1">모드: 1:1 대전</option>
+              <option value="ffa">모드: 3~4인 거실 난투</option>
+              <option value="2v2">모드: 2:2 거실 팀전</option>
+              <option value="training">모드: TV 연습장</option>
+            </select>
+            <select id="tv-active-stage" class="slot-select" style="flex:1;">
+              <option value="dojo">🏯 석양의 무술 도장</option>
+              <option value="ring">🥊 챔피언 복싱 링</option>
+              <option value="sanctum">🔮 고대 마법 신전</option>
+              <option value="savanna">🌅 대자연 사바나 절벽</option>
+            </select>
+          </div>
+
+          <div class="tv-controllers-head">
+            <span>📱 연결된 스마트폰 컨트롤러</span>
+            <span id="tv-ctrl-count-badge" style="color:#2ed573;">0대 연결됨</span>
+          </div>
+          <div class="lobby-slots-grid" id="tv-controllers-grid"></div>
+
+          <div class="lobby-row">
+            <button id="btn-tv-launch-training" class="btn-secondary" style="flex:0.8;padding:12px;">🥊 TV 연습장</button>
+            <button id="btn-tv-launch-fight" class="btn-primary" style="flex:1.4;padding:12px;">🔥 TV 대전 시작!</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 7B. SMARTPHONE CONTROLLER CONNECT PANEL -->
+      <div class="tv-panel" id="tv-ctrl-panel">
+        <div class="lobby-panel">
+          <div class="tv-guide-banner">
+            <strong>📱 스마트폰 움직임 컨트롤러 (Joy-Con 스타일)</strong>
+            <span>손목 스냅(약공격) · 강한 스윙(강공격) · 위로 들기(점프) · 좌/우 기울기(회피) + 엄지 대형 가드·특수·필살 버튼으로 초정밀 조작!</span>
+          </div>
+
+          <div class="lobby-row">
+            <input type="text" id="tv-ctrl-name" class="lobby-input lobby-name-input" placeholder="내 닉네임" value="폰파이터" maxlength="10" />
+            <select id="tv-ctrl-transport" class="slot-select" style="width:auto;">
+              <option value="webrtc">🌐 인터넷 WebRTC</option>
+              <option value="local">💻 같은 PC 탭 테스트</option>
+            </select>
+          </div>
+
+          <div class="lobby-row">
+            <select id="tv-ctrl-char" class="slot-select" style="flex:1;">
+              <option value="elena">🪭 엘레나 (풍술사)</option>
+              <option value="haruka">🥷 하루카 (쿠노이치)</option>
+              <option value="valkyria">🏆 발키리아 (복서)</option>
+              <option value="mage">🧙 제피르 (배틀 메이지)</option>
+              <option value="roo">🦘 잭 (복싱 캥거루)</option>
+              <option value="ballerina">🩰 오데트 (발레리나)</option>
+              <option value="panda">🐼 포우 (쿵푸 팬더)</option>
+              <option value="taekwon">🥋 건우 (태권도)</option>
+              <option value="tigerking">🐯 타이거 킹 (레슬러)</option>
+            </select>
+          </div>
+
+          <div class="lobby-row">
+            <input type="text" id="tv-ctrl-code" class="lobby-input" placeholder="TV 코드 4자리 (예: K7M2)" maxlength="6" />
+          </div>
+
+          <button id="btn-tv-connect-ctrl" class="btn-primary">🚀 TV에 연결 + 움직임 센서 켜기</button>
+          <button id="btn-tv-local-test" class="btn-secondary">🎯 TV 없이 스마트폰 움직임 먼저 테스트</button>
+
+          <div class="tv-safety-note">
+            ⚠️ 스마트폰을 강하게 던지듯 휘두르지 말고, <strong>가벼운 손목 스냅과 기울기</strong>로 안전하게 플레이하세요. (iPhone은 버튼 터치 시 센서 권한 허용 팝업이 나타납니다)
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 8. SMARTPHONE WIRELESS MOTION CONTROLLER PAD SCREEN ==================== -->
+  <section id="pad-screen" class="screen">
+    <header class="pad-header">
+      <div class="pad-conn-pill" id="pad-conn-badge">📱 컨트롤러 준비</div>
+      <div class="pad-header-actions">
+        <select id="pad-char-select" class="pad-char-select" title="캐릭터 변경">
+          <option value="elena">🪭 엘레나</option>
+          <option value="haruka">🥷 하루카</option>
+          <option value="valkyria">🏆 발키리아</option>
+          <option value="mage">🧙 제피르</option>
+          <option value="roo">🦘 잭</option>
+          <option value="ballerina">🩰 오데트</option>
+          <option value="panda">🐼 포우</option>
+          <option value="taekwon">🥋 건우</option>
+          <option value="tigerking">🐯 타이거킹</option>
+        </select>
+        <button id="btn-pad-calibrate" class="btn-ghost" title="기울기 영점 맞춤">📐 영점</button>
+        <button id="btn-pad-sensor-toggle" class="btn-ghost active-toggle" title="움직임 센서 ON/OFF">📡 센서 ON</button>
+        <button id="btn-pad-leave" class="btn-ghost">✕</button>
+      </div>
+    </header>
+
+    <div class="pad-body">
+      <!-- Live Fighter HP / Super Sync Card -->
+      <div class="pad-status-card">
+        <div class="pad-bars-row">
+          <div class="pad-bar-wrap">
+            <div class="pad-bar-label">
+              <span id="pad-fighter-name">🪭 엘레나</span>
+              <span id="pad-hp-text">HP 100%</span>
+            </div>
+            <div class="pad-bar-track"><div class="pad-hp-fill" id="pad-hp-fill" style="width:100%;"></div></div>
+          </div>
+          <div class="pad-bar-wrap">
+            <div class="pad-bar-label">
+              <span style="color:#ffd32a;">SUPER</span>
+              <span id="pad-super-text">0%</span>
+            </div>
+            <div class="pad-bar-track"><div class="pad-super-fill" id="pad-super-fill" style="width:0%;"></div></div>
+          </div>
+        </div>
+
+        <!-- iOS / Sensor Permission Activation Banner -->
+        <div class="pad-perm-banner hidden" id="pad-perm-banner">
+          <span>📡 움직임 센서를 켜려면 아래 버튼을 한 번 터치하세요</span>
+          <button id="btn-pad-grant-sensor" class="btn-primary" style="padding:8px 12px;font-size:0.82rem;">📡 움직임 센서 활성화</button>
+        </div>
+
+        <!-- Live Motion & Tilt Visualizer -->
+        <div class="pad-sensor-box">
+          <div class="pad-motion-readout" id="pad-motion-readout">손목 스냅(약) · 강스윙(강) · 위로(점프) · 좌우기울기(회피)</div>
+          <div class="pad-meters-grid">
+            <div class="pad-meter">
+              <span class="pad-meter-lbl">스윙 강도</span>
+              <div class="pad-acc-track"><div class="pad-acc-fill" id="pad-acc-fill" style="width:0%;"></div></div>
+            </div>
+            <div class="pad-meter">
+              <span class="pad-meter-lbl">좌/우 기울기</span>
+              <div class="pad-tilt-track">
+                <div class="pad-tilt-mid"></div>
+                <div class="pad-tilt-dot" id="pad-tilt-dot" style="left:50%;"></div>
+              </div>
+            </div>
+          </div>
+          <div class="pad-sens-row">
+            <span>감도</span>
+            <input type="range" id="pad-sens-slider" min="65" max="145" step="5" value="100" />
+            <strong id="pad-sens-val">100%</strong>
+          </div>
+        </div>
+
+        <!-- P1 TV Remote Control Row -->
+        <div class="pad-remote-bar hidden" id="pad-remote-bar">
+          <button id="btn-pad-remote-start" class="btn-primary">🔥 TV 대전 시작</button>
+          <button id="btn-pad-remote-train" class="btn-secondary">🥊 연습장</button>
+          <button id="btn-pad-remote-pause" class="btn-ghost">⏸ 정지</button>
+        </div>
+      </div>
+
+      <!-- Blind-Touch Ergonomic Action Zones -->
+      <div class="pad-controls-grid">
+        <div class="pad-top-actions">
+          <button id="pad-btn-hadoken" class="pad-big-btn pad-special" data-pad-action="hadoken">
+            <span class="pad-btn-title">🌀 특수기</span>
+            <small id="pad-lbl-hadoken">탭 발사 · 누른 채 스냅도 가능</small>
+          </button>
+          <button id="pad-btn-super" class="pad-big-btn pad-super" data-pad-action="super">
+            <span class="pad-btn-title">🔥 필살기</span>
+            <small id="pad-lbl-super">게이지 100% 시 발동</small>
+          </button>
+        </div>
+
+        <div class="pad-mid-actions">
+          <button class="pad-sub-btn" data-pad-action="dodgeLeft">⬅ 좌회피</button>
+          <button class="pad-sub-btn pad-sub-jump" data-pad-action="jump">⬆ 점프</button>
+          <button class="pad-sub-btn" data-pad-action="dodgeRight">➡ 우회피</button>
+        </div>
+
+        <div class="pad-strike-actions">
+          <button id="pad-btn-jab" class="pad-sub-btn pad-sub-jab" data-pad-action="jab">👊 약공격 <small>(스냅)</small></button>
+          <button id="pad-btn-kick" class="pad-sub-btn pad-sub-kick" data-pad-action="kick">🦵 강공격 <small>(강스윙)</small></button>
+        </div>
+
+        <button id="pad-btn-guard" class="pad-guard-mega" data-pad-action="guard">
+          <strong>🛡 꾹 눌러서 가드 (HOLD GUARD)</strong>
+          <small>TV만 보며 엄지로 정밀 저스트 가드 · 누르는 동안 움직임 오작동 잠금</small>
+        </button>
       </div>
     </div>
   </section>
@@ -725,6 +993,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=6.0.0"></script>
+  <script type="module" src="./js/main.js?v=6.1.0"></script>
 </body>
 </html>

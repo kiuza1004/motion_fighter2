@@ -80,6 +80,7 @@ export class BattleEngine {
     this.guardHoldTouch = false;
     this.guardHoldKey = false;
     this.guardHoldMotion = false;
+    this.guardHoldRemote = false;
 
     this.startMatch({
       matchMode: "1v1",
@@ -227,6 +228,7 @@ export class BattleEngine {
     this.guardHoldTouch = false;
     this.guardHoldKey = false;
     this.guardHoldMotion = false;
+    this.guardHoldRemote = false;
     this.paused = false;
     this.running = true;
     this._notifyHud();
@@ -247,7 +249,7 @@ export class BattleEngine {
   }
 
   isLocalGuardingInput() {
-    return this.guardHoldTouch || this.guardHoldKey || this.guardHoldMotion;
+    return this.guardHoldTouch || this.guardHoldKey || this.guardHoldMotion || this.guardHoldRemote;
   }
 
   isEnemy(a, b) {

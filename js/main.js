@@ -13,8 +13,11 @@ import { SoundEngine } from "./audio/soundEngine.js?v=6.0.0";
 import { BgmEngine } from "./audio/bgmEngine.js?v=6.0.0";
 import { VisionManager, CAPTURE_PRESETS } from "./vision/visionManager.js?v=6.0.0";
 import { DummyPreview, renderCharacterPortrait } from "./render/dummyPreview.js?v=6.0.0";
-import { BattleEngine } from "./engine/battleEngine.js?v=6.0.0";
+import { BattleEngine } from "./engine/battleEngine.js?v=6.1.0";
 import { NetworkManager } from "./net/networkManager.js?v=6.0.0";
+import { TvLinkManager } from "./net/tvLinkManager.js?v=6.1.0";
+import { ImuController } from "./input/imuController.js?v=6.1.0";
+import { renderQrToCanvas } from "./ui/qrRenderer.js?v=6.1.0";
 import { getMotionIconSvg } from "./ui/motionIcons.js?v=6.0.0";
 import { MotionDemoPlayer } from "./ui/motionDemoPlayer.js?v=6.0.0";
 import { MatchRecorder } from "./media/matchRecorder.js?v=6.0.0";
@@ -77,6 +80,14 @@ const app = {
   bgm: null,
   vision: new VisionManager(),
   net: new NetworkManager(),
+  tvLink: new TvLinkManager(),
+  imu: new ImuController(),
+  padTestMode: false,
+  padCharId: "elena",
+  padGuardActive: false,
+  wakeLock: null,
+  lastTvHudSyncMs: 0,
+  tvHudPrev: new Map(),
   recorder: null,
   dummy: new DummyPreview(document.getElementById("dummy-canvas")),
   demoPlayer: new MotionDemoPlayer(document.getElementById("demo-canvas"), (nextAction) => {
@@ -989,12 +1000,26 @@ function launchBattle(config) {
 
   const isSpec = config.netRole === "spectator";
   const isTrain = !!config.isTraining || config.matchMode === "training";
+  const isTvActive = app.tvLink.isHostActive();
+  const isTvMatch = !!config.isTvMode;
   document.getElementById("spectator-banner").classList.toggle("hidden", !isSpec);
   document.getElementById("training-bar").classList.toggle("hidden", !isTrain);
-  document.getElementById("touch-controls").classList.toggle("hidden", isSpec || app.controlMode === "motion");
-  if (isSpec) {
+  document.getElementById("tv-live-banner").classList.toggle("hidden", !isTvActive);
+  if (isTvActive) {
+    document.getElementById("tv-live-banner-text").textContent =
+      `📺 TV 모드 [${app.tvLink.roomCode}] · 연결된 스마트폰 ${app.tvLink.getConnectedCount()}대`;
+  }
+  if (isTvMatch) {
+    setStandHud(true);
     app.vision.stopCameraCompletely();
     document.getElementById("pip-box").classList.add("hidden");
+    document.getElementById("touch-controls").classList.add("hidden");
+  } else {
+    document.getElementById("touch-controls").classList.toggle("hidden", isSpec || app.controlMode === "motion");
+    if (isSpec) {
+      app.vision.stopCameraCompletely();
+      document.getElementById("pip-box").classList.add("hidden");
+    }
   }
   updateArenaStatusBarVisibility();
 
@@ -1024,19 +1049,30 @@ async function switchScreen(target) {
     await app.recorder.stop();
     updateRecordButtonUI();
   }
+  if (app.currentScreen === "pad" && target !== "pad") {
+    app.imu.stop();
+    app.padGuardActive = false;
+  }
   app.currentScreen = target;
   document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
   document.getElementById(`${target}-screen`).classList.add("active");
   document.getElementById("pause-modal").classList.remove("show");
   document.getElementById("result-modal").classList.remove("show");
 
-  if (target === "title" || target === "select" || target === "lobby" || target === "guide") {
+  if (target === "title" || target === "select" || target === "lobby" || target === "guide" || target === "tv" || target === "pad") {
     app.battle.running = false;
     app.vision.stopCameraCompletely();
     if (target === "title") app.net.disconnect();
-    if (app.bgm) {
+    if (app.bgm && target !== "pad") {
       app.bgm.playScene(target === "select" ? "select" : "title");
       updateBgmUI();
+    }
+    if (target === "pad" && app.bgm) {
+      // Keep smartphone controller silent on BGM so audio plays cleanly from TV!
+      app.bgm.stop();
+    }
+    if (target === "tv") {
+      renderTvHostUI(app.tvLink.getView());
     }
   } else if (target === "test") {
     app.battle.running = false;
@@ -1052,7 +1088,7 @@ async function switchScreen(target) {
       document.getElementById("test-overlay-canvas")
     );
   } else if (target === "game") {
-    if (app.battle.netRole !== "spectator") {
+    if (app.battle.netRole !== "spectator" && !app.lastMatchConfig?.isTvMode) {
       setControlMode(app.controlMode);
     }
   }
@@ -1217,6 +1253,10 @@ document.querySelectorAll("#title-mode-tabs .mode-tab, #hud-mode-group .hud-mode
 document.getElementById("btn-open-select").addEventListener("click", () => {
   app.sound.unlock();
   switchScreen("select");
+});
+document.getElementById("btn-open-tv").addEventListener("click", () => {
+  app.sound.unlock();
+  switchScreen("tv");
 });
 document.getElementById("btn-open-training").addEventListener("click", () => {
   app.sound.unlock();
@@ -1618,6 +1658,8 @@ document.getElementById("btn-pause-restart").addEventListener("click", () => {
   if (app.battle.netRole === "host") {
     const cfg = app.net.hostStartMatch();
     if (cfg) launchBattle({ ...cfg, netRole: "host", localSlot: 0 });
+  } else if (app.lastMatchConfig?.isTvMode && app.tvLink.isHostActive()) {
+    launchTvBattle(!!app.lastMatchConfig.isTraining);
   } else if (app.lastMatchConfig) {
     launchBattle(app.lastMatchConfig);
   }
@@ -1638,6 +1680,8 @@ document.getElementById("btn-rematch").addEventListener("click", () => {
   if (app.battle.netRole === "host") {
     const cfg = app.net.hostStartMatch();
     if (cfg) launchBattle({ ...cfg, netRole: "host", localSlot: 0 });
+  } else if (app.lastMatchConfig?.isTvMode && app.tvLink.isHostActive()) {
+    launchTvBattle(!!app.lastMatchConfig.isTraining);
   } else if (app.lastMatchConfig) {
     launchBattle(app.lastMatchConfig);
   }
@@ -1720,12 +1764,23 @@ window.addEventListener("keydown", (e) => {
     else if (code === "KeyA") handleTestRecognized("dodgeLeft");
     else if (code === "KeyD") handleTestRecognized("dodgeRight");
     else if (code === "KeyW" || code === "ArrowUp") { e.preventDefault(); handleTestRecognized("jump"); }
+  } else if (app.currentScreen === "pad") {
+    app.sound.unlock();
+    if (code === "Space") { e.preventDefault(); setPadGuard(true); }
+    else if (code === "KeyJ") dispatchPadAction("jab", "btn");
+    else if (code === "KeyK") dispatchPadAction("kick", "btn");
+    else if (code === "KeyL") dispatchPadAction("hadoken", "btn");
+    else if (code === "KeyU") dispatchPadAction("super", "btn");
+    else if (code === "KeyA") dispatchPadAction("dodgeLeft", "btn");
+    else if (code === "KeyD") dispatchPadAction("dodgeRight", "btn");
+    else if (code === "KeyW" || code === "ArrowUp") { e.preventDefault(); dispatchPadAction("jump", "btn"); }
   }
 });
 
 window.addEventListener("keyup", (e) => {
   if (e.code === "Space") {
     app.battle.guardHoldKey = false;
+    if (app.currentScreen === "pad") setPadGuard(false);
   }
 });
 
@@ -1775,6 +1830,11 @@ function mainLoop(nowMs) {
     if (app.battle.netRole === "host" && nowMs - app.lastNetBroadcastMs >= 33) {
       app.lastNetBroadcastMs = nowMs;
       app.net.hostBroadcastState(app.battle.exportNetState());
+    }
+
+    if (app.tvLink.isHostActive() && nowMs - app.lastTvHudSyncMs >= 80) {
+      app.lastTvHudSyncMs = nowMs;
+      syncTvControllersHud();
     }
 
     // Update live profiler & Dynamic Resolution Scaling every 500ms (zero DOM overhead!)
@@ -1831,10 +1891,603 @@ const unlockAudioOnce = () => {
 window.addEventListener("pointerdown", unlockAudioOnce, { once: true });
 window.addEventListener("keydown", unlockAudioOnce, { once: true });
 document.addEventListener("visibilitychange", () => {
-  if (!app.bgm) return;
-  if (document.hidden) app.bgm.setMuted(true);
-  else app.bgm.setMuted(app.sound.muted);
+  if (app.bgm) {
+    if (document.hidden) app.bgm.setMuted(true);
+    else app.bgm.setMuted(app.sound.muted);
+  }
+  if (!document.hidden && (app.tvLink.isHostActive() || app.currentScreen === "pad")) {
+    requestWakeLock();
+  }
 });
+
+/* =========================================================================
+ * 10. TV LINK & WIRELESS SMARTPHONE IMU MOTION CONTROLLER (v6.1.0)
+ * ========================================================================= */
+async function requestWakeLock() {
+  try {
+    if ("wakeLock" in navigator && !app.wakeLock) {
+      app.wakeLock = await navigator.wakeLock.request("screen");
+      app.wakeLock.addEventListener("release", () => { app.wakeLock = null; });
+    }
+  } catch {
+    // Ignore when unsupported or battery saver blocks Wake Lock
+  }
+}
+
+function releaseWakeLock() {
+  if (app.wakeLock) {
+    try { app.wakeLock.release(); } catch {}
+    app.wakeLock = null;
+  }
+}
+
+function toggleFullscreen() {
+  const doc = document;
+  const el = document.documentElement;
+  if (!doc.fullscreenElement && !doc.webkitFullscreenElement) {
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (req) req.call(el).catch?.(() => {});
+  } else {
+    const exit = doc.exitFullscreen || doc.webkitExitFullscreen;
+    if (exit) exit.call(doc).catch?.(() => {});
+  }
+}
+
+function buildTvPairUrl(roomCode, transport) {
+  try {
+    const u = new URL(window.location.href);
+    u.search = "";
+    u.hash = "";
+    u.searchParams.set("tv", roomCode);
+    if (transport === "local") u.searchParams.set("tvt", "local");
+    return u.toString();
+  } catch {
+    return `?tv=${encodeURIComponent(roomCode)}`;
+  }
+}
+
+function setTvTab(tabKey) {
+  document.querySelectorAll("#tv-role-tabs .mode-tab").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.tvtab === tabKey);
+  });
+  document.getElementById("tv-host-panel").classList.toggle("active", tabKey === "host");
+  document.getElementById("tv-ctrl-panel").classList.toggle("active", tabKey === "controller");
+}
+
+function updateTvGlobalBadges() {
+  const active = app.tvLink.isHostActive();
+  const count = app.tvLink.getConnectedCount();
+  const titleBadge = document.getElementById("title-tv-badge");
+  const hudBtn = document.getElementById("btn-hud-tv");
+  const liveBanner = document.getElementById("tv-live-banner");
+
+  if (titleBadge) {
+    titleBadge.classList.toggle("hidden", !active);
+    titleBadge.textContent = `📺 TV 연결 활성 [${app.tvLink.roomCode}] · 스마트폰 ${count}대`;
+  }
+  if (hudBtn) {
+    hudBtn.classList.toggle("active-toggle", active);
+    hudBtn.textContent = active ? `📺 ${count}폰` : "📺 TV";
+  }
+  if (liveBanner && app.currentScreen === "game") {
+    liveBanner.classList.toggle("hidden", !active);
+    if (active) {
+      document.getElementById("tv-live-banner-text").textContent =
+        `📺 TV 모드 [${app.tvLink.roomCode}] · 연결된 스마트폰 ${count}대`;
+    }
+  }
+}
+
+function renderTvHostUI(view) {
+  const isHost = view.role === "tvHost";
+  document.getElementById("tv-host-entry").classList.toggle("hidden", isHost);
+  document.getElementById("tv-host-active").classList.toggle("hidden", !isHost);
+  document.getElementById("tv-role-badge").textContent = isHost
+    ? `📺 TV 대기 [${view.roomCode}]`
+    : view.role === "controller"
+      ? `📱 컨트롤러 P${view.localSlot + 1}`
+      : "대기";
+
+  updateTvGlobalBadges();
+  if (!isHost) return;
+
+  document.getElementById("tv-code-display").textContent = view.roomCode;
+  document.getElementById("tv-active-mode").value = view.matchMode;
+  document.getElementById("tv-active-stage").value = view.stageId;
+  document.getElementById("tv-ctrl-count-badge").textContent = `${view.controllers.length}대 연결됨`;
+
+  const pairUrl = buildTvPairUrl(view.roomCode, view.transport);
+  try {
+    renderQrToCanvas(document.getElementById("tv-qr-canvas"), pairUrl, 210);
+  } catch (err) {
+    console.warn("QR render warning:", err);
+  }
+
+  const grid = document.getElementById("tv-controllers-grid");
+  grid.innerHTML = "";
+  const maxSlots = Math.max(view.controllers.length, (view.matchMode === "1v1" || view.matchMode === "training") ? 2 : 4);
+  for (let i = 0; i < maxSlots; i++) {
+    const ctrl = view.controllers.find(c => c.slotIndex === i);
+    const card = document.createElement("div");
+    if (!ctrl) {
+      card.className = "slot-card";
+      card.innerHTML = `
+        <div class="slot-head"><span style="color:var(--text-dim);">P${i + 1} 슬롯</span><span style="font-size:0.72rem;color:#70a1ff;">🤖 CPU 자동</span></div>
+        <div style="font-size:0.74rem;color:var(--text-dim);">스마트폰 추가 연결 시 바로 참여</div>
+      `;
+      grid.appendChild(card);
+      continue;
+    }
+    const cDef = getCharacterById(ctrl.charId);
+    const teamCls = view.matchMode === "2v2" ? (ctrl.team === "red" ? "team-red" : "team-blue") : "";
+    card.className = `slot-card is-me ${teamCls}`;
+    card.dataset.tvSlot = String(ctrl.slotIndex);
+    card.innerHTML = `
+      <div class="slot-head">
+        <span>📱 P${ctrl.slotIndex + 1} · ${ctrl.name}</span>
+        <span style="font-size:0.72rem;color:#2ed573;">연결됨 ✓</span>
+      </div>
+      <div style="font-size:0.82rem;font-weight:800;color:#fff;">${cDef.emoji} ${cDef.name}</div>
+      <div class="tv-slot-ping" style="font-size:0.7rem;color:#ffd32a;">폰을 움직여 입력을 테스트해보세요!</div>
+    `;
+    grid.appendChild(card);
+  }
+}
+
+function launchTvBattle(forceTraining = false) {
+  if (!app.tvLink.isHostActive()) return;
+  if (forceTraining) {
+    app.tvLink.updateTvSettings({ matchMode: "training" });
+  } else if (app.tvLink.matchMode === "training") {
+    app.tvLink.updateTvSettings({ matchMode: "1v1" });
+  }
+  const config = app.tvLink.buildTvMatchConfig(CHARACTERS.map(c => c.id));
+  app.tvHudPrev.clear();
+  launchBattle(config);
+  syncTvControllersHud();
+}
+
+function syncTvControllersHud() {
+  if (!app.tvLink.isHostActive() || app.tvLink.controllers.length === 0) return;
+  const inGame = app.currentScreen === "game";
+  for (const ctrl of app.tvLink.controllers) {
+    const f = inGame ? app.battle.fighters.find(x => x.slotIndex === ctrl.slotIndex) : null;
+    const prev = app.tvHudPrev.get(ctrl.slotIndex) || { hp: null, superReady: false, phase: "" };
+    if (f) {
+      if (prev.hp !== null && f.hp < prev.hp) {
+        const dmg = prev.hp - f.hp;
+        app.tvLink.sendHapticToController(ctrl.slotIndex, dmg >= 15 ? "heavy" : "hit");
+      }
+      const supReady = f.superGauge >= 100;
+      if (supReady && !prev.superReady) {
+        app.tvLink.sendHapticToController(ctrl.slotIndex, "superReady");
+      }
+      if (app.battle.phase === "ko" && prev.phase !== "ko") {
+        app.tvLink.sendHapticToController(ctrl.slotIndex, "ko");
+      }
+      app.tvHudPrev.set(ctrl.slotIndex, { hp: f.hp, superReady: supReady, phase: app.battle.phase });
+    }
+    app.tvLink.sendHudToController(ctrl.slotIndex, {
+      inGame,
+      phase: inGame ? app.battle.phase : "lobby",
+      paused: inGame ? app.battle.paused : false,
+      isTraining: inGame ? app.battle.isTraining : false,
+      slotIndex: ctrl.slotIndex,
+      charId: f ? f.charId : ctrl.charId,
+      hp: f ? Math.ceil(f.hp) : 100,
+      maxHp: f ? f.maxHp : 100,
+      superGauge: f ? Math.floor(f.superGauge) : 0
+    });
+  }
+}
+
+function updatePadMoveLabels(charId) {
+  const c = getCharacterById(charId);
+  app.padCharId = c.id;
+  const sel = document.getElementById("pad-char-select");
+  if (sel && sel.value !== c.id) sel.value = c.id;
+  document.getElementById("pad-fighter-name").textContent = `${c.emoji} ${c.shortName}`;
+  document.getElementById("pad-lbl-hadoken").textContent = `${c.moves.hadoken.shortLabel} · 탭/스냅`;
+  document.getElementById("pad-lbl-super").textContent = `${c.moves.super.shortLabel} (100%)`;
+  document.getElementById("pad-btn-jab").innerHTML = `👊 ${c.moves.jab.shortLabel} <small>(스냅)</small>`;
+  document.getElementById("pad-btn-kick").innerHTML = `🦵 ${c.moves.kick.shortLabel} <small>(강스윙)</small>`;
+}
+
+function dispatchPadAction(action, source = "btn") {
+  if (app.tvLink.isControllerActive()) {
+    app.tvLink.sendAction(action, source);
+  }
+  if (source === "btn") {
+    app.imu.vibrate(action === "kick" || action === "super" ? "heavy" : "tap");
+  }
+  if (app.padTestMode || !app.tvLink.isControllerActive()) {
+    const sfxMap = { jab: "punchFast", kick: "punchHeavy", hadoken: "hadoken", super: "super", jump: "jump", dodgeLeft: "dodge", dodgeRight: "dodge" };
+    app.sound.play(sfxMap[action] || "checkOk");
+  }
+  const c = getCharacterById(app.padCharId);
+  const labels = {
+    jab: `👊 ${c.moves.jab.shortLabel} (${source === "imu" ? "스냅" : "버튼"})`,
+    kick: `🦵 ${c.moves.kick.shortLabel} (${source === "imu" ? "강스윙" : "버튼"})`,
+    hadoken: `🌀 ${c.moves.hadoken.shortLabel}`,
+    super: `🔥 ${c.moves.super.shortLabel}!!`,
+    jump: `⬆ 점프 (${source === "imu" ? "위로 들기" : "버튼"})`,
+    dodgeLeft: `⬅ 좌 회피 (${source === "imu" ? "왼쪽 기울기" : "버튼"})`,
+    dodgeRight: `➡ 우 회피 (${source === "imu" ? "오른쪽 기울기" : "버튼"})`
+  };
+  document.getElementById("pad-motion-readout").textContent = labels[action] || action;
+}
+
+function setPadGuard(active) {
+  const next = !!active;
+  if (app.padGuardActive === next) return;
+  app.padGuardActive = next;
+  app.imu.setGuardLock(next);
+  document.getElementById("pad-btn-guard").classList.toggle("pressed", next);
+  if (next) {
+    app.imu.vibrate("guard");
+    document.getElementById("pad-motion-readout").textContent = "🛡 가드 홀드 중 (센서 잠금)";
+  }
+  if (app.tvLink.isControllerActive()) {
+    app.tvLink.sendGuard(next);
+  }
+}
+
+async function openPadScreen({ isTestMode = false } = {}) {
+  app.padTestMode = isTestMode;
+  updatePadMoveLabels(app.padCharId);
+  const badge = document.getElementById("pad-conn-badge");
+  const remoteBar = document.getElementById("pad-remote-bar");
+  if (isTestMode) {
+    badge.textContent = "🎯 스마트폰 움직임 테스트";
+    remoteBar.classList.add("hidden");
+  } else {
+    badge.textContent = `🟢 TV [${app.tvLink.roomCode}] · P${app.tvLink.localSlot + 1}`;
+    remoteBar.classList.toggle("hidden", app.tvLink.localSlot !== 0);
+  }
+
+  switchScreen("pad");
+  requestWakeLock();
+
+  const permBanner = document.getElementById("pad-perm-banner");
+  if (!app.imu.active) {
+    if (app.imu.needsExplicitPermission()) {
+      permBanner.classList.remove("hidden");
+    } else if (app.imu.isSupported()) {
+      app.imu.start();
+      permBanner.classList.add("hidden");
+    } else {
+      permBanner.classList.add("hidden");
+    }
+  } else {
+    permBanner.classList.add("hidden");
+  }
+}
+
+// TvLinkManager callbacks
+app.tvLink.onStatus = (msg, isError) => {
+  const el = document.getElementById("tv-status-msg");
+  el.textContent = msg;
+  el.classList.toggle("error", !!isError);
+};
+
+app.tvLink.onControllersUpdate = (view) => {
+  renderTvHostUI(view);
+  if (view.role === "controller") {
+    const pingText = view.pingMs ? ` · ${view.pingMs}ms` : "";
+    document.getElementById("pad-conn-badge").textContent =
+      `🟢 TV [${view.roomCode}] · P${view.localSlot + 1}${pingText}`;
+    document.getElementById("pad-remote-bar").classList.toggle("hidden", view.localSlot !== 0);
+  }
+};
+
+app.tvLink.onControllerInput = (slotIndex, action, source) => {
+  if (app.currentScreen === "game") {
+    app.battle.handleFighterAction(slotIndex, action);
+  } else if (app.currentScreen === "tv") {
+    // Give instant live visual confirmation on TV pairing card when user tests swinging their phone!
+    const card = document.querySelector(`.slot-card[data-tv-slot="${slotIndex}"] .tv-slot-ping`);
+    if (card) {
+      card.textContent = `⚡ 입력 감지: ${action} (${source === "imu" ? "움직임" : "버튼"}) ✓`;
+    }
+    app.sound.play("checkOk");
+  }
+};
+
+app.tvLink.onControllerGuard = (slotIndex, active) => {
+  if (slotIndex === app.battle.localSlot) {
+    app.battle.guardHoldRemote = !!active;
+  } else {
+    app.battle.setFighterGuard(slotIndex, !!active);
+  }
+};
+
+app.tvLink.onRemoteCommand = (slotIndex, cmd) => {
+  if (slotIndex !== 0) return; // Only P1 controls TV menu remote
+  app.sound.unlock();
+  if (cmd === "startMatch") {
+    if (app.currentScreen === "game" && app.battle.paused) {
+      app.battle.paused = false;
+      document.getElementById("pause-modal").classList.remove("show");
+    } else {
+      launchTvBattle(false);
+    }
+  } else if (cmd === "training") {
+    launchTvBattle(true);
+  } else if (cmd === "pause" && app.currentScreen === "game" && app.battle.phase === "fight") {
+    app.battle.paused = !app.battle.paused;
+    document.getElementById("pause-modal").classList.toggle("show", app.battle.paused);
+    syncTvControllersHud();
+  }
+};
+
+app.tvLink.onConnectedToTv = (welcome) => {
+  app.padCharId = document.getElementById("tv-ctrl-char").value || app.selectedCharId;
+  openPadScreen({ isTestMode: false });
+  if (welcome?.slotIndex === 0) {
+    document.getElementById("btn-pad-remote-start").textContent = "🔥 TV 대전 시작";
+  }
+};
+
+app.tvLink.onDisconnected = () => {
+  releaseWakeLock();
+  if (app.currentScreen === "pad" && !app.padTestMode) {
+    switchScreen("tv");
+    setTvTab("controller");
+  }
+};
+
+app.tvLink.onHudSync = (hud) => {
+  if (app.currentScreen !== "pad") return;
+  if (hud.charId && hud.charId !== app.padCharId) {
+    updatePadMoveLabels(hud.charId);
+  }
+  const hpPct = hud.maxHp > 0 ? Math.max(0, Math.min(100, Math.round((hud.hp / hud.maxHp) * 100))) : 100;
+  const sup = Math.max(0, Math.min(100, Math.floor(hud.superGauge || 0)));
+  document.getElementById("pad-hp-fill").style.width = `${hpPct}%`;
+  document.getElementById("pad-hp-text").textContent = `HP ${hpPct}%`;
+  document.getElementById("pad-super-fill").style.width = `${sup}%`;
+  document.getElementById("pad-super-fill").classList.toggle("ready", sup >= 100);
+  document.getElementById("pad-super-text").textContent = sup >= 100 ? "READY!" : `${sup}%`;
+  document.getElementById("pad-btn-super").classList.toggle("ready", sup >= 100);
+
+  const remoteStartBtn = document.getElementById("btn-pad-remote-start");
+  const remotePauseBtn = document.getElementById("btn-pad-remote-pause");
+  if (remoteStartBtn) {
+    remoteStartBtn.textContent = hud.phase === "over"
+      ? "🔥 다시 대전 (REMATCH)"
+      : hud.inGame && hud.paused
+        ? "▶ 계속하기"
+        : "🔥 TV 대전 시작";
+  }
+  if (remotePauseBtn) {
+    remotePauseBtn.textContent = hud.paused ? "▶ 재개" : "⏸ 정지";
+  }
+};
+
+app.tvLink.onHaptic = (pattern) => {
+  app.imu.vibrate(pattern);
+};
+
+// IMU Controller callbacks
+app.imu.onAction = (action) => {
+  if (app.currentScreen !== "pad") return;
+  dispatchPadAction(action, "imu");
+};
+
+app.imu.onTelemetry = (info) => {
+  if (app.currentScreen !== "pad") return;
+  const accPct = Math.min(100, Math.round((info.mag / Math.max(1, info.kickAcc * 1.15)) * 100));
+  document.getElementById("pad-acc-fill").style.width = `${accPct}%`;
+  const maxTilt = Math.max(25, info.tiltDeg * 1.5);
+  const clamped = Math.max(-maxTilt, Math.min(maxTilt, info.relRoll));
+  const dotPct = 50 + (clamped / maxTilt) * 46;
+  document.getElementById("pad-tilt-dot").style.left = `${dotPct}%`;
+};
+
+app.imu.onStatusChange = (msg) => {
+  if (app.currentScreen === "pad") {
+    document.getElementById("pad-motion-readout").textContent = msg;
+  }
+};
+
+// TV Hub & Fullscreen UI Bindings
+document.getElementById("btn-tv-back").addEventListener("click", () => switchScreen("title"));
+document.getElementById("btn-hud-tv").addEventListener("click", () => {
+  app.sound.unlock();
+  switchScreen("tv");
+});
+document.getElementById("btn-fullscreen").addEventListener("click", toggleFullscreen);
+document.getElementById("btn-tv-fullscreen").addEventListener("click", toggleFullscreen);
+document.getElementById("btn-tv-banner-fs").addEventListener("click", toggleFullscreen);
+document.getElementById("btn-tv-banner-setup").addEventListener("click", () => switchScreen("tv"));
+
+document.querySelectorAll("#tv-role-tabs .mode-tab").forEach(btn => {
+  btn.addEventListener("click", () => setTvTab(btn.dataset.tvtab));
+});
+
+document.getElementById("btn-tv-start-host").addEventListener("click", async () => {
+  app.sound.unlock();
+  const transport = document.getElementById("tv-host-transport").value;
+  const matchMode = document.getElementById("tv-host-mode").value;
+  const stageId = document.getElementById("tv-host-stage").value;
+  const ok = await app.tvLink.startTvHost({ transport, matchMode, stageId });
+  if (ok) requestWakeLock();
+});
+
+document.getElementById("btn-tv-stop-host").addEventListener("click", () => {
+  app.tvLink.disconnect();
+  app.battle.guardHoldRemote = false;
+  releaseWakeLock();
+  renderTvHostUI(app.tvLink.getView());
+  app.tvLink.onStatus?.("TV 연결을 종료했습니다.");
+});
+
+document.getElementById("btn-tv-copy-link").addEventListener("click", () => {
+  if (!app.tvLink.roomCode) return;
+  const url = buildTvPairUrl(app.tvLink.roomCode, app.tvLink.transport);
+  navigator.clipboard?.writeText(url).catch(() => {});
+  app.tvLink.onStatus?.(`📋 연결 링크 복사 완료! 스마트폰으로 열면 바로 연결됩니다 (코드: ${app.tvLink.roomCode})`);
+});
+
+document.getElementById("tv-active-mode").addEventListener("change", (e) => {
+  app.tvLink.updateTvSettings({ matchMode: e.target.value });
+});
+document.getElementById("tv-active-stage").addEventListener("change", (e) => {
+  app.tvLink.updateTvSettings({ stageId: e.target.value });
+});
+document.getElementById("btn-tv-launch-fight").addEventListener("click", () => {
+  app.sound.unlock();
+  launchTvBattle(false);
+});
+document.getElementById("btn-tv-launch-training").addEventListener("click", () => {
+  app.sound.unlock();
+  launchTvBattle(true);
+});
+
+document.getElementById("btn-tv-connect-ctrl").addEventListener("click", async () => {
+  app.sound.unlock();
+  const code = document.getElementById("tv-ctrl-code").value.trim().toUpperCase();
+  const name = document.getElementById("tv-ctrl-name").value.trim() || "폰파이터";
+  const charId = document.getElementById("tv-ctrl-char").value;
+  const transport = document.getElementById("tv-ctrl-transport").value;
+  app.padCharId = charId;
+
+  // Request iOS/Android IMU permission directly inside the user click gesture!
+  if (app.imu.isSupported()) {
+    await app.imu.requestPermissionAndStart();
+  }
+  await app.tvLink.connectController({ transport, roomCode: code, name, charId });
+});
+
+document.getElementById("btn-tv-local-test").addEventListener("click", async () => {
+  app.sound.unlock();
+  app.padCharId = document.getElementById("tv-ctrl-char").value || app.selectedCharId;
+  if (app.imu.isSupported()) {
+    await app.imu.requestPermissionAndStart();
+  }
+  await openPadScreen({ isTestMode: true });
+});
+
+// Smartphone Motion Controller Pad Bindings
+document.getElementById("btn-pad-leave").addEventListener("click", () => {
+  setPadGuard(false);
+  app.imu.stop();
+  releaseWakeLock();
+  if (app.tvLink.isControllerActive()) {
+    app.tvLink.leaveController();
+  }
+  app.padTestMode = false;
+  switchScreen("tv");
+  setTvTab("controller");
+});
+
+document.getElementById("btn-pad-calibrate").addEventListener("click", () => {
+  app.sound.unlock();
+  app.imu.calibrate();
+  app.imu.vibrate("tap");
+});
+
+document.getElementById("btn-pad-sensor-toggle").addEventListener("click", (e) => {
+  const next = !app.imu.sensorEnabled;
+  app.imu.setSensorEnabled(next);
+  e.currentTarget.classList.toggle("active-toggle", next);
+  e.currentTarget.textContent = next ? "📡 센서 ON" : "🎮 버튼만";
+  document.getElementById("pad-motion-readout").textContent = next
+    ? "📡 움직임 센서 활성화됨 (스냅·기울기 ON)"
+    : "🎮 센서 꺼짐 — 하단 대형 버튼으로 조작";
+});
+
+document.getElementById("btn-pad-grant-sensor").addEventListener("click", async () => {
+  app.sound.unlock();
+  const res = await app.imu.requestPermissionAndStart();
+  if (res.ok) {
+    document.getElementById("pad-perm-banner").classList.add("hidden");
+  }
+});
+
+document.getElementById("pad-char-select").addEventListener("change", (e) => {
+  const charId = e.target.value;
+  updatePadMoveLabels(charId);
+  if (app.tvLink.isControllerActive()) {
+    app.tvLink.sendProfile({ charId });
+  }
+});
+
+document.getElementById("pad-sens-slider").addEventListener("input", (e) => {
+  const pct = Number(e.target.value) || 100;
+  app.imu.setSensitivity(pct / 100);
+  document.getElementById("pad-sens-val").textContent = `${pct}%`;
+});
+
+document.getElementById("btn-pad-remote-start").addEventListener("click", () => {
+  app.imu.vibrate("tap");
+  app.tvLink.sendCommand("startMatch");
+});
+document.getElementById("btn-pad-remote-train").addEventListener("click", () => {
+  app.imu.vibrate("tap");
+  app.tvLink.sendCommand("training");
+});
+document.getElementById("btn-pad-remote-pause").addEventListener("click", () => {
+  app.imu.vibrate("tap");
+  app.tvLink.sendCommand("pause");
+});
+
+document.querySelectorAll("[data-pad-action]").forEach(btn => {
+  const action = btn.dataset.padAction;
+  if (action === "guard") {
+    const startG = (e) => { e.preventDefault(); app.sound.unlock(); setPadGuard(true); };
+    const endG = (e) => { e.preventDefault(); setPadGuard(false); };
+    btn.addEventListener("pointerdown", startG);
+    btn.addEventListener("pointerup", endG);
+    btn.addEventListener("pointercancel", endG);
+    btn.addEventListener("pointerleave", endG);
+  } else if (action === "hadoken") {
+    btn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      app.sound.unlock();
+      btn.classList.add("pressed");
+      app.imu.setSpecialModifier(true);
+      dispatchPadAction("hadoken", "btn");
+    });
+    const endSp = () => {
+      btn.classList.remove("pressed");
+      app.imu.setSpecialModifier(false);
+    };
+    btn.addEventListener("pointerup", endSp);
+    btn.addEventListener("pointercancel", endSp);
+    btn.addEventListener("pointerleave", endSp);
+  } else {
+    btn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      app.sound.unlock();
+      btn.classList.add("pressed");
+      dispatchPadAction(action, "btn");
+    });
+    const rel = () => btn.classList.remove("pressed");
+    btn.addEventListener("pointerup", rel);
+    btn.addEventListener("pointercancel", rel);
+    btn.addEventListener("pointerleave", rel);
+  }
+});
+
+// Auto-open Smartphone Controller tab when opened via TV QR code (?tv=XXXX)
+function checkUrlTvAutoPair() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const tvCode = (params.get("tv") || "").trim().toUpperCase();
+    if (tvCode.length >= 4) {
+      document.getElementById("tv-ctrl-code").value = tvCode;
+      if (params.get("tvt") === "local") {
+        document.getElementById("tv-ctrl-transport").value = "local";
+      }
+      switchScreen("tv");
+      setTvTab("controller");
+      app.tvLink.onStatus?.(`📺 TV [${tvCode}] QR 스캔 완료! 아래 'TV에 연결 + 움직임 센서 켜기' 버튼을 누르세요.`);
+    }
+  } catch {
+    // Ignore malformed query string
+  }
+}
 
 // Initialize
 buildSelectUI();
@@ -1842,4 +2495,5 @@ updateActionButtonLabels();
 updateTiltMeterZones();
 updateBgmUI();
 setCapturePreset(app.capturePreset);
+checkUrlTvAutoPair();
 requestAnimationFrame(mainLoop);

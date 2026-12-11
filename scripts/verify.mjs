@@ -14,6 +14,9 @@ import { MatchRecorder } from "../js/media/matchRecorder.js";
 import { NetworkManager } from "../js/net/networkManager.js";
 import { BgmEngine, BATTLE_BGM_THEMES, SCENE_BGM_TRACKS } from "../js/audio/bgmEngine.js";
 import { CHARACTER_COMBOS, getCharacterCombos, ComboChainTracker } from "../js/config/combos.js";
+import { ImuController } from "../js/input/imuController.js";
+import { TvLinkManager } from "../js/net/tvLinkManager.js";
+import { generateQrMatrix, computeFormatBitsL, rsComputeRemainder } from "../js/ui/qrRenderer.js";
 
 const root = process.cwd();
 
@@ -693,5 +696,188 @@ for (let i = 0; i < 40; i++) engine.update(1 / 60, (20 + i) / 60);
 assert.strictEqual(engine.fighters[0].state, "Idle", "Fighter must return cleanly to Idle after combo finisher");
 assert.strictEqual(engine.fighters[0].activeCombo, null, "activeCombo must reset cleanly to null after finisher ends");
 console.log("   OK (165~195 HP pacing, 45 unique combo finishers across 9 fighters, smooth cancel & multi-projectile VFX verified!)");
+
+console.log("11) Verifying v6.1.0 Smartphone IMU Controller, TV Link Manager & ISO 18004 QR Renderer...");
+// 11a. IMU Controller: stillness, guard lock, jab + anti-backswing, peak-capture kick, Android/iOS world-up jump, tilt hysteresis, high-pass fallback
+const imu = new ImuController();
+const imuEvents = [];
+imu.onAction = (act) => imuEvents.push(act);
+let it = 1000;
+
+// Calibrate orientation & stillness (60 frames of gentle hand tremor -> MUST fire 0 times!)
+for (let i = 0; i < 60; i++) {
+  it += 16;
+  imu.processOrientationSample({ beta: 45, gamma: 2 + Math.sin(i) * 1.5, angle: 0 }, it);
+  imu.processMotionSample({ ax: Math.sin(i) * 0.9, ay: Math.cos(i) * 0.8, az: 0.4, gx: 0, gy: 7.0, gz: 7.0, rotAlpha: 8, rotBeta: 6, rotGamma: 5 }, it);
+}
+assert.strictEqual(imuEvents.length, 0, `IMU stillness triggered false actions: ${imuEvents.join(",")}`);
+
+// Guard Lock: strong swing while holding guard pad MUST fire 0 times!
+imu.setGuardLock(true);
+for (let i = 0; i < 6; i++) {
+  it += 16;
+  imu.processMotionSample({ ax: 24, ay: 3, az: 6, gx: 24, gy: 12, gz: 13, rotAlpha: 400, rotBeta: 0, rotGamma: 0 }, it);
+}
+imu.setGuardLock(false);
+assert.strictEqual(imuEvents.length, 0, "IMU must never fire while guard pad is held");
+
+// Crisp Jab + Backswing rejection (backswing 80ms later MUST NOT double-fire!)
+it += 300;
+imu.processMotionSample({ ax: 12.5, ay: 1, az: 3, gx: 12.5, gy: 10.8, gz: 3, rotAlpha: 120, rotBeta: 0, rotGamma: 0 }, it);
+it += 20;
+imu.processMotionSample({ ax: 13.5, ay: 0.5, az: 2, gx: 13.5, gy: 10.3, gz: 2, rotAlpha: 140, rotBeta: 0, rotGamma: 0 }, it);
+it += 30;
+imu.processMotionSample({ ax: 4.0, ay: 0, az: 0, gx: 4, gy: 9.8, gz: 0, rotAlpha: 40, rotBeta: 0, rotGamma: 0 }, it);
+// Backswing rebound 70ms after jab fires
+it += 70;
+imu.processMotionSample({ ax: -15.0, ay: 0, az: -2, gx: -15, gy: 9.8, gz: -2, rotAlpha: 280, rotBeta: 0, rotGamma: 0 }, it);
+assert.deepStrictEqual(imuEvents, ["jab"], `Expected single jab with backswing rejected, got: ${imuEvents.join(",")}`);
+
+// Peak-Capture Kick: ramps from 11.5 -> 22.0 within 32ms -> MUST classify as single "kick" (NOT misfire "jab"!)
+imuEvents.length = 0;
+it += 320;
+imu.processMotionSample({ ax: 11.5, ay: 0, az: 2, gx: 11.5, gy: 9.8, gz: 2, rotAlpha: 150, rotBeta: 0, rotGamma: 0 }, it);
+it += 16;
+imu.processMotionSample({ ax: 18.0, ay: 0, az: 4, gx: 18.0, gy: 9.8, gz: 4, rotAlpha: 320, rotBeta: 0, rotGamma: 0 }, it);
+it += 16;
+imu.processMotionSample({ ax: 23.0, ay: 0, az: 3, gx: 23.0, gy: 9.8, gz: 3, rotAlpha: 480, rotBeta: 0, rotGamma: 0 }, it);
+it += 20;
+imu.processMotionSample({ ax: 5.0, ay: 0, az: 0, gx: 5.0, gy: 9.8, gz: 0, rotAlpha: 60, rotBeta: 0, rotGamma: 0 }, it);
+assert.deepStrictEqual(imuEvents, ["kick"], `Expected single heavy kick from ramp peak, got: ${imuEvents.join(",")}`);
+
+// World-UP Jump on BOTH Android (+g) and inverted iOS (-g) signs!
+for (const sign of [1, -1]) {
+  const jImu = new ImuController();
+  const jEv = [];
+  jImu.onAction = (a) => jEv.push(a);
+  let jt = 500;
+  // Rest at 45-degree angled grip
+  for (let i = 0; i < 10; i++) {
+    jt += 16;
+    jImu.processMotionSample({ ax: 0, ay: 0, az: 0, gx: 0, gy: sign * 6.93, gz: sign * 6.93, rotAlpha: 0, rotBeta: 0, rotGamma: 0 }, jt);
+  }
+  // Upward flick along world-up vector
+  jt += 16;
+  jImu.processMotionSample({ ax: 0, ay: sign * 11.0, az: sign * 11.0, gx: 0, gy: sign * 17.9, gz: sign * 17.9, rotAlpha: 0, rotBeta: 0, rotGamma: 0 }, jt);
+  jt += 50;
+  jImu.processMotionSample({ ax: 0, ay: 0, az: 0, gx: 0, gy: sign * 6.93, gz: sign * 6.93, rotAlpha: 0, rotBeta: 0, rotGamma: 0 }, jt);
+  assert.deepStrictEqual(jEv, ["jump"], `Expected single world-up jump for sign=${sign}, got: ${jEv.join(",")}`);
+}
+
+// Special modifier + snap -> hadoken
+imuEvents.length = 0;
+it += 320;
+imu.setSpecialModifier(true);
+imu.processMotionSample({ ax: 13.0, ay: 0, az: 0, gx: 13.0, gy: 9.8, gz: 0, rotAlpha: 100, rotBeta: 0, rotGamma: 0 }, it);
+it += 50;
+imu.processMotionSample({ ax: 0, ay: 0, az: 0, gx: 0, gy: 9.8, gz: 0, rotAlpha: 0, rotBeta: 0, rotGamma: 0 }, it);
+imu.setSpecialModifier(false);
+assert.deepStrictEqual(imuEvents, ["hadoken"], `Expected hadoken with special modifier, got: ${imuEvents.join(",")}`);
+
+// Tilt Dodge Hysteresis: holding tilt right fires ONCE, returning to center re-arms, tilting left fires ONCE
+imuEvents.length = 0;
+it += 350;
+for (let i = 0; i < 8; i++) {
+  it += 20;
+  imu.processOrientationSample({ beta: 45, gamma: 34, angle: 0 }, it);
+}
+assert.deepStrictEqual(imuEvents, ["dodgeRight"], `Holding tilt right must fire dodgeRight ONCE, got: ${imuEvents.join(",")}`);
+for (let i = 0; i < 5; i++) {
+  it += 20;
+  imu.processOrientationSample({ beta: 45, gamma: 2, angle: 0 }, it);
+}
+it += 320;
+for (let i = 0; i < 6; i++) {
+  it += 20;
+  imu.processOrientationSample({ beta: 45, gamma: -34, angle: 0 }, it);
+}
+assert.deepStrictEqual(imuEvents, ["dodgeRight", "dodgeLeft"], `Tilt left after return must fire dodgeLeft ONCE, got: ${imuEvents.join(",")}`);
+
+// High-Pass Fallback when hardware linear acceleration is null (budget Android phones)
+const hpImu = new ImuController();
+const hpEv = [];
+hpImu.onAction = (a) => hpEv.push(a);
+let ht = 100;
+for (let i = 0; i < 20; i++) {
+  ht += 16;
+  hpImu.processMotionSample({ ax: null, ay: null, az: null, gx: 0, gy: 9.81, gz: 0, rotAlpha: 0, rotBeta: 0, rotGamma: 0 }, ht);
+}
+assert.strictEqual(hpEv.length, 0, "High-pass gravity fallback stillness must produce 0 triggers");
+ht += 16;
+hpImu.processMotionSample({ ax: null, ay: null, az: null, gx: 14.0, gy: 9.81, gz: 0, rotAlpha: 0, rotBeta: 0, rotGamma: 0 }, ht);
+ht += 50;
+hpImu.processMotionSample({ ax: null, ay: null, az: null, gx: 0, gy: 9.81, gz: 0, rotAlpha: 0, rotBeta: 0, rotGamma: 0 }, ht);
+assert.deepStrictEqual(hpEv, ["jab"], `High-pass fallback snap must fire jab, got: ${hpEv.join(",")}`);
+
+// 11b. TvLinkManager Host <-> Multi-Controller Pairing, Guard Safety & BattleEngine Remote Guard Sync
+const tvHost = new TvLinkManager();
+tvHost.role = "tvHost";
+tvHost.roomCode = "K7M2";
+tvHost.matchMode = "1v1";
+tvHost.stageId = "ring";
+const tvReceivedInputs = [];
+const tvReceivedGuards = [];
+const tvReceivedCmds = [];
+tvHost.onControllerInput = (s, a, src) => tvReceivedInputs.push({ s, a, src });
+tvHost.onControllerGuard = (s, g) => tvReceivedGuards.push({ s, g });
+tvHost.onRemoteCommand = (s, c) => tvReceivedCmds.push({ s, c });
+
+const replies1 = [];
+const replies2 = [];
+tvHost._handleHostMsg("phone-1", { t: "ctrlJoin", name: "아빠폰", charId: "tigerking" }, (r) => replies1.push(r));
+tvHost._handleHostMsg("phone-2", { t: "ctrlJoin", name: "엄마폰", charId: "elena" }, (r) => replies2.push(r));
+assert.strictEqual(tvHost.controllers.length, 2, "TV Host must track 2 connected smartphone controllers");
+assert.strictEqual(replies1[0].slotIndex, 0);
+assert.strictEqual(replies2[0].slotIndex, 1);
+
+const tvCfg2p = tvHost.buildTvMatchConfig(CHARACTERS.map(c => c.id));
+assert.strictEqual(tvCfg2p.roster.length, 2);
+assert.strictEqual(tvCfg2p.roster[0].isCpu, false);
+assert.strictEqual(tvCfg2p.roster[1].isCpu, false);
+assert.strictEqual(tvCfg2p.roster[0].charId, "tigerking");
+assert.strictEqual(tvCfg2p.roster[1].charId, "elena");
+
+tvHost._handleHostMsg("phone-1", { t: "ctrlInput", action: "jab", source: "imu" }, () => {});
+tvHost._handleHostMsg("phone-2", { t: "ctrlGuard", active: true }, () => {});
+tvHost._handleHostMsg("phone-1", { t: "ctrlCmd", cmd: "startMatch" }, () => {});
+assert.deepStrictEqual(tvReceivedInputs[0], { s: 0, a: "jab", src: "imu" });
+assert.deepStrictEqual(tvReceivedGuards[0], { s: 1, g: true });
+assert.deepStrictEqual(tvReceivedCmds[0], { s: 0, c: "startMatch" });
+
+// Disconnecting phone-2 while holding guard MUST auto-release guard!
+tvHost._removeController("phone-2");
+assert.strictEqual(tvHost.controllers.length, 1);
+assert.deepStrictEqual(tvReceivedGuards[1], { s: 1, g: false }, "Disconnecting controller must auto-release guard");
+
+// Verify BattleEngine remote guard hold survives update() without being overwritten!
+engine.startMatch(tvHost.buildTvMatchConfig(CHARACTERS.map(c => c.id)));
+engine.phase = "fight";
+engine.guardHoldRemote = true;
+assert.strictEqual(engine.isLocalGuardingInput(), true);
+for (let i = 0; i < 10; i++) engine.update(1 / 60, i / 60);
+assert.strictEqual(engine.fighters[0].guardInput, true, "TV remote guard must persist across BattleEngine updates");
+assert.strictEqual(engine.fighters[0].state, "Guard", "Fighter 0 must enter Guard state via TV remote guard");
+engine.guardHoldRemote = false;
+
+// 11c. Pure-JS ISO/IEC 18004 QR Code Generator mathematical verification
+assert.strictEqual(computeFormatBitsL(0), 0x77c4, "QR Format Info BCH(15,5) for ECC-L mask 0 must equal 0x77c4");
+const sampleData = [0x40, 0xd2, 0x75, 0x47, 0x76, 0x17, 0x32, 0x06, 0x27, 0x26, 0x96, 0xc6, 0xc6, 0x96, 0x70, 0xec, 0x11, 0xec, 0x11];
+const sampleEc = Array.from(rsComputeRemainder(sampleData, 7));
+const checkSyndrome = Array.from(rsComputeRemainder([...sampleData, ...sampleEc], 7));
+assert(checkSyndrome.every(b => b === 0), "Reed-Solomon codeword syndrome must be all zeros");
+
+const qrShort = generateQrMatrix("HI");
+assert.strictEqual(qrShort.version, 1);
+assert.strictEqual(qrShort.size, 21);
+const qrUrl = generateQrMatrix("https://kiuza1004.github.io/motion_fighter2/?tv=K7M2");
+assert.strictEqual(qrUrl.version, 3);
+assert.strictEqual(qrUrl.size, 29);
+// Verify top-left finder center (3,3) is dark & dark module (4*V+9, 8) is dark
+assert.strictEqual(qrUrl.modules[3][3], 1);
+assert.strictEqual(qrUrl.modules[4 * qrUrl.version + 9][8], 1);
+const qrLong = generateQrMatrix("https://kiuza1004.github.io/motion_fighter2/?tv=K7M2&extra=0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijk");
+assert.strictEqual(qrLong.version, 6);
+assert.strictEqual(qrLong.size, 41);
+console.log("   OK (IMU 46ms peak/backswing/world-up/tilt/highpass, TV 1-4P Link & guard safety, ISO 18004 QR verified!)");
 
 console.log("ALL VERIFICATION CHECKS PASSED!");
